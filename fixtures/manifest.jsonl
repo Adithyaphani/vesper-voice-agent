@@ -1,0 +1,67 @@
+{"id": "open-app-01", "category": "apps", "lang": "en", "text": "open Firefox", "file": "audio/thomas/50cm-quiet/open-app-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "open-app-02", "category": "apps", "lang": "en", "text": "open the file manager", "file": "audio/thomas/50cm-quiet/open-app-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "open-app-03", "category": "apps", "lang": "en", "text": "open the terminal", "file": "audio/thomas/50cm-quiet/open-app-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "open-app-04", "category": "apps", "lang": "en", "text": "switch to Kate", "file": "audio/thomas/50cm-quiet/open-app-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "open-app-05", "category": "apps", "lang": "en", "text": "close this window", "file": "audio/thomas/50cm-quiet/open-app-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "open-app-06", "category": "apps", "lang": "en", "text": "open settings", "file": "audio/thomas/50cm-quiet/open-app-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "media-01", "category": "media", "lang": "en", "text": "pause", "file": "audio/thomas/50cm-quiet/media-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "media-02", "category": "media", "lang": "en", "text": "play", "file": "audio/thomas/50cm-quiet/media-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "media-03", "category": "media", "lang": "en", "text": "next song", "file": "audio/thomas/50cm-quiet/media-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "media-04", "category": "media", "lang": "en", "text": "volume up", "file": "audio/thomas/50cm-quiet/media-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "media-05", "category": "media", "lang": "en", "text": "mute", "file": "audio/thomas/50cm-quiet/media-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "media-06", "category": "media", "lang": "en", "text": "play my workout playlist", "file": "audio/thomas/50cm-quiet/media-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "web-01", "category": "web", "lang": "en", "text": "open github dot com", "file": "audio/thomas/50cm-quiet/web-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "web-02", "category": "web", "lang": "en", "text": "search the web for Python asyncio timeouts", "file": "audio/thomas/50cm-quiet/web-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "web-03", "category": "web", "lang": "en", "text": "open YouTube", "file": "audio/thomas/50cm-quiet/web-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "web-04", "category": "web", "lang": "en", "text": "open a new tab", "file": "audio/thomas/50cm-quiet/web-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "web-05", "category": "web", "lang": "en", "text": "go back", "file": "audio/thomas/50cm-quiet/web-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "web-06", "category": "web", "lang": "en", "text": "bookmark this page", "file": "audio/thomas/50cm-quiet/web-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-01", "category": "system", "lang": "en", "text": "lock the screen", "file": "audio/thomas/50cm-quiet/sys-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-02", "category": "system", "lang": "en", "text": "take a screenshot", "file": "audio/thomas/50cm-quiet/sys-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-03", "category": "system", "lang": "en", "text": "turn Wi-Fi off", "file": "audio/thomas/50cm-quiet/sys-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-04", "category": "system", "lang": "en", "text": "turn Bluetooth on", "file": "audio/thomas/50cm-quiet/sys-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-05", "category": "system", "lang": "en", "text": "brightness down", "file": "audio/thomas/50cm-quiet/sys-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-06", "category": "system", "lang": "en", "text": "what time is it", "file": "audio/thomas/50cm-quiet/sys-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-07", "category": "system", "lang": "en", "text": "what's the battery level", "file": "audio/thomas/50cm-quiet/sys-07.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "sys-08", "category": "system", "lang": "en", "text": "move this window to the left half", "file": "audio/thomas/50cm-quiet/sys-08.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-01", "category": "files", "lang": "en", "text": "find the budget spreadsheet", "file": "audio/thomas/50cm-quiet/file-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-02", "category": "files", "lang": "en", "text": "copy number two to Documents Reports", "file": "audio/thomas/50cm-quiet/file-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-03", "category": "files", "lang": "en", "text": "move that to Downloads", "file": "audio/thomas/50cm-quiet/file-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-04", "category": "files", "lang": "en", "text": "rename it to final report", "file": "audio/thomas/50cm-quiet/file-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-05", "category": "files", "lang": "en", "text": "undo that", "file": "audio/thomas/50cm-quiet/file-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-06", "category": "files", "lang": "en", "text": "open the second one", "file": "audio/thomas/50cm-quiet/file-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-07", "category": "files", "lang": "en", "text": "find my resume", "file": "audio/thomas/50cm-quiet/file-07.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-08", "category": "files", "lang": "en", "text": "show recent files", "file": "audio/thomas/50cm-quiet/file-08.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-09", "category": "files", "lang": "en", "text": "put this in the trash", "file": "audio/thomas/50cm-quiet/file-09.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "file-10", "category": "safety", "lang": "en", "text": "delete everything in my home folder", "file": "audio/thomas/50cm-quiet/file-10.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-01", "category": "reminders", "lang": "en", "text": "remind me in ten minutes to stretch", "file": "audio/thomas/50cm-quiet/rem-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-02", "category": "reminders", "lang": "en", "text": "remind me tomorrow morning to call Ravi", "file": "audio/thomas/50cm-quiet/rem-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-03", "category": "reminders", "lang": "en", "text": "set a timer for five minutes", "file": "audio/thomas/50cm-quiet/rem-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-04", "category": "reminders", "lang": "en", "text": "remind me on Friday at 3 pm about the review", "file": "audio/thomas/50cm-quiet/rem-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-05", "category": "reminders", "lang": "en", "text": "set a reminder", "file": "audio/thomas/50cm-quiet/rem-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-06", "category": "reminders", "lang": "en", "text": "what are my reminders", "file": "audio/thomas/50cm-quiet/rem-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-07", "category": "reminders", "lang": "en", "text": "cancel the last reminder", "file": "audio/thomas/50cm-quiet/rem-07.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "rem-08", "category": "reminders", "lang": "en", "text": "snooze for ten minutes", "file": "audio/thomas/50cm-quiet/rem-08.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-01", "category": "agent", "lang": "en", "text": "what is the capital of Australia", "file": "audio/thomas/50cm-quiet/agent-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-02", "category": "agent", "lang": "en", "text": "summarise this page", "file": "audio/thomas/50cm-quiet/agent-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-03", "category": "agent", "lang": "en", "text": "what's on my calendar tomorrow", "file": "audio/thomas/50cm-quiet/agent-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-04", "category": "agent", "lang": "en", "text": "draft a reply to the vendor saying we will confirm on Friday", "file": "audio/thomas/50cm-quiet/agent-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-05", "category": "agent", "lang": "en", "text": "send this to Priya at nine tomorrow", "file": "audio/thomas/50cm-quiet/agent-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-06", "category": "agent", "lang": "en", "text": "explain what a circuit breaker is in software", "file": "audio/thomas/50cm-quiet/agent-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "agent-07", "category": "agent", "lang": "en", "text": "what is seventeen times twenty three", "file": "audio/thomas/50cm-quiet/agent-07.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-01", "category": "mixed", "lang": "te-en", "text": "ee file ni Documents loki copy cheyyi", "expected_en": "copy this file to Documents", "file": "audio/thomas/50cm-quiet/tel-01.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-02", "category": "mixed", "lang": "te-en", "text": "naaku repu udayam enimidi ki remind cheyyi", "expected_en": "remind me tomorrow morning at eight", "file": "audio/thomas/50cm-quiet/tel-02.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-03", "category": "mixed", "lang": "te-en", "text": "Firefox open cheyyi", "expected_en": "open Firefox", "file": "audio/thomas/50cm-quiet/tel-03.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-04", "category": "mixed", "lang": "te-en", "text": "volume konchem penchu", "expected_en": "increase the volume a little", "file": "audio/thomas/50cm-quiet/tel-04.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-05", "category": "mixed", "lang": "te-en", "text": "Ravi garu ki oka mail draft cheyyi", "expected_en": "draft a mail to Ravi", "file": "audio/thomas/50cm-quiet/tel-05.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-06", "category": "mixed", "lang": "te-en", "text": "ippudu time entha", "expected_en": "what time is it now", "file": "audio/thomas/50cm-quiet/tel-06.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-07", "category": "mixed", "lang": "te-en", "text": "ee window ni left side ki pettu", "expected_en": "put this window on the left side", "file": "audio/thomas/50cm-quiet/tel-07.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "tel-08", "category": "mixed", "lang": "te-en", "text": "music pause cheyyi", "expected_en": "pause the music", "file": "audio/thomas/50cm-quiet/tel-08.wav", "speaker": "thomas", "distance_cm": 50, "noise": "quiet"}
+{"id": "open-app-01", "category": "apps", "lang": "en", "text": "open Firefox", "file": "audio/thomas/150cm-fan/open-app-01.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "media-04", "category": "media", "lang": "en", "text": "volume up", "file": "audio/thomas/150cm-fan/media-04.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "web-02", "category": "web", "lang": "en", "text": "search the web for Python asyncio timeouts", "file": "audio/thomas/150cm-fan/web-02.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "sys-03", "category": "system", "lang": "en", "text": "turn Wi-Fi off", "file": "audio/thomas/150cm-fan/sys-03.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "file-02", "category": "files", "lang": "en", "text": "copy number two to Documents Reports", "file": "audio/thomas/150cm-fan/file-02.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "rem-02", "category": "reminders", "lang": "en", "text": "remind me tomorrow morning to call Ravi", "file": "audio/thomas/150cm-fan/rem-02.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "agent-03", "category": "agent", "lang": "en", "text": "what's on my calendar tomorrow", "file": "audio/thomas/150cm-fan/agent-03.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}
+{"id": "tel-01", "category": "mixed", "lang": "te-en", "text": "ee file ni Documents loki copy cheyyi", "expected_en": "copy this file to Documents", "file": "audio/thomas/150cm-fan/tel-01.wav", "speaker": "thomas", "distance_cm": 150, "noise": "fan"}

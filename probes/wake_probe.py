@@ -1,9 +1,11 @@
 # probes/wake_probe.py
+from ast import mod
 import argparse, json, statistics, time
 from collections import deque
 from pathlib import Path
 import numpy as np, soundfile as sf
 from livekit.wakeword import WakeWordModel          # verify the import path and constructor
+import logging
 
 WINDOW, FRAME, KEY = 25, 1280, "hey_vesper"         # verify the result key
 
@@ -37,7 +39,7 @@ ap.add_argument("--model", required=True)
 ap.add_argument("--label", default="quiet", help="quiet, stress or llama")
 args = ap.parse_args()
 
-model = WakeWordModel(args.model)                   # verify constructor arguments
+model = WakeWordModel(models=[args.model])                   # verify constructor arguments
 pos = sorted(Path("fixtures/wake/positives").glob("*.wav"))
 neg = sorted(Path("fixtures/wake/negatives").glob("*.wav"))
 all_times, pos_peaks, neg_rows = [], [], []

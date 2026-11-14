@@ -5,7 +5,7 @@ import keyring
 
 def get_secret(name: str) -> str:
     value = os.environ.get(f"{name.upper()}_API_KEY") or keyring.get_password(
-        "vesper", "name"
+        "vesper", name
     )
     if not value:
         raise RuntimeError(

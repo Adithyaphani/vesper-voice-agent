@@ -1,0 +1,12 @@
+[
+  {
+    "ping_every_s": null,
+    "elapsed_s": 60,
+    "ended": "ConnectionClosedError(Close(code=1008, reason='Inactivity timeout'), Close(code=1008, reason='Inactivity timeout'), True)"
+  },
+  {
+    "ping_every_s": 5,
+    "elapsed_s": 150,
+    "ended": "still open after 150 s"
+  }
+]

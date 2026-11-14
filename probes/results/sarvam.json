@@ -1,0 +1,4899 @@
+{
+  "summary": {
+    "n": 60,
+    "no_final": 3,
+    "order_ok_rate": 0.95,
+    "final_after_speech_end_ms": {
+      "p50": 63,
+      "p95": 105
+    },
+    "wer_en_median": 0.0,
+    "wer_mixed_median": 0.286
+  },
+  "rows": [
+    {
+      "text": "Open Firefox.",
+      "events": [
+        [
+          "session.begin",
+          20
+        ],
+        [
+          "vad.speech_start",
+          1392
+        ],
+        [
+          "transcript.partial",
+          1912
+        ],
+        [
+          "transcript.partial",
+          1915
+        ],
+        [
+          "vad.speech_end",
+          2683
+        ],
+        [
+          "transcript.partial",
+          2702
+        ],
+        [
+          "transcript.partial",
+          2707
+        ],
+        [
+          "transcript.partial",
+          2712
+        ],
+        [
+          "transcript.partial",
+          2717
+        ],
+        [
+          "transcript.partial",
+          2721
+        ],
+        [
+          "transcript.final",
+          2734
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 51,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-01",
+      "lang": "en",
+      "reference": "open Firefox",
+      "wer": 0.0
+    },
+    {
+      "text": "Open the file manager.",
+      "events": [
+        [
+          "session.begin",
+          29
+        ],
+        [
+          "vad.speech_start",
+          1066
+        ],
+        [
+          "transcript.partial",
+          1593
+        ],
+        [
+          "transcript.partial",
+          1596
+        ],
+        [
+          "transcript.partial",
+          1601
+        ],
+        [
+          "transcript.partial",
+          1606
+        ],
+        [
+          "transcript.partial",
+          2540
+        ],
+        [
+          "transcript.partial",
+          2543
+        ],
+        [
+          "transcript.partial",
+          2548
+        ],
+        [
+          "transcript.partial",
+          2552
+        ],
+        [
+          "transcript.partial",
+          2558
+        ],
+        [
+          "transcript.partial",
+          2562
+        ],
+        [
+          "vad.speech_end",
+          2677
+        ],
+        [
+          "transcript.partial",
+          2694
+        ],
+        [
+          "transcript.partial",
+          2698
+        ],
+        [
+          "transcript.partial",
+          2703
+        ],
+        [
+          "transcript.partial",
+          2708
+        ],
+        [
+          "transcript.final",
+          2745
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 69,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-02",
+      "lang": "en",
+      "reference": "open the file manager",
+      "wer": 0.0
+    },
+    {
+      "text": "Open the terminal.",
+      "events": [
+        [
+          "session.begin",
+          22
+        ],
+        [
+          "vad.speech_start",
+          985
+        ],
+        [
+          "transcript.partial",
+          1502
+        ],
+        [
+          "transcript.partial",
+          1505
+        ],
+        [
+          "transcript.partial",
+          1508
+        ],
+        [
+          "transcript.partial",
+          2459
+        ],
+        [
+          "transcript.partial",
+          2462
+        ],
+        [
+          "transcript.partial",
+          2467
+        ],
+        [
+          "transcript.partial",
+          2470
+        ],
+        [
+          "transcript.partial",
+          2474
+        ],
+        [
+          "vad.speech_end",
+          2517
+        ],
+        [
+          "transcript.partial",
+          2534
+        ],
+        [
+          "transcript.partial",
+          2538
+        ],
+        [
+          "transcript.partial",
+          2542
+        ],
+        [
+          "transcript.partial",
+          2547
+        ],
+        [
+          "transcript.final",
+          2602
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 85,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-03",
+      "lang": "en",
+      "reference": "open the terminal",
+      "wer": 0.0
+    },
+    {
+      "text": "Switch to Kate.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1064
+        ],
+        [
+          "transcript.partial",
+          1582
+        ],
+        [
+          "transcript.partial",
+          1585
+        ],
+        [
+          "transcript.partial",
+          1588
+        ],
+        [
+          "transcript.partial",
+          1592
+        ],
+        [
+          "transcript.partial",
+          2543
+        ],
+        [
+          "transcript.partial",
+          2546
+        ],
+        [
+          "transcript.partial",
+          2550
+        ],
+        [
+          "transcript.partial",
+          2554
+        ],
+        [
+          "transcript.partial",
+          2558
+        ],
+        [
+          "transcript.partial",
+          2562
+        ],
+        [
+          "transcript.partial",
+          2566
+        ],
+        [
+          "vad.speech_end",
+          2835
+        ],
+        [
+          "transcript.partial",
+          2856
+        ],
+        [
+          "transcript.partial",
+          2859
+        ],
+        [
+          "transcript.partial",
+          2864
+        ],
+        [
+          "transcript.final",
+          2898
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 63,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-04",
+      "lang": "en",
+      "reference": "switch to Kate",
+      "wer": 0.0
+    },
+    {
+      "text": "Close this window.",
+      "events": [
+        [
+          "session.begin",
+          27
+        ],
+        [
+          "vad.speech_start",
+          1389
+        ],
+        [
+          "transcript.partial",
+          1907
+        ],
+        [
+          "transcript.partial",
+          1910
+        ],
+        [
+          "transcript.partial",
+          1914
+        ],
+        [
+          "transcript.partial",
+          1918
+        ],
+        [
+          "transcript.partial",
+          1921
+        ],
+        [
+          "transcript.partial",
+          1925
+        ],
+        [
+          "transcript.partial",
+          2941
+        ],
+        [
+          "transcript.partial",
+          2944
+        ],
+        [
+          "transcript.partial",
+          2948
+        ],
+        [
+          "transcript.partial",
+          2951
+        ],
+        [
+          "transcript.partial",
+          2955
+        ],
+        [
+          "transcript.partial",
+          2960
+        ],
+        [
+          "vad.speech_end",
+          3081
+        ],
+        [
+          "transcript.partial",
+          3099
+        ],
+        [
+          "transcript.partial",
+          3102
+        ],
+        [
+          "transcript.final",
+          3139
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-05",
+      "lang": "en",
+      "reference": "close this window",
+      "wer": 0.0
+    },
+    {
+      "text": "Open settings.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1065
+        ],
+        [
+          "transcript.partial",
+          1585
+        ],
+        [
+          "transcript.partial",
+          1586
+        ],
+        [
+          "transcript.partial",
+          2552
+        ],
+        [
+          "transcript.partial",
+          2556
+        ],
+        [
+          "transcript.partial",
+          2560
+        ],
+        [
+          "transcript.partial",
+          2563
+        ],
+        [
+          "vad.speech_end",
+          2758
+        ],
+        [
+          "transcript.partial",
+          2776
+        ],
+        [
+          "transcript.partial",
+          2780
+        ],
+        [
+          "transcript.partial",
+          2784
+        ],
+        [
+          "transcript.partial",
+          2789
+        ],
+        [
+          "transcript.final",
+          2810
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 53,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-06",
+      "lang": "en",
+      "reference": "open settings",
+      "wer": 0.0
+    },
+    {
+      "text": "Pause.",
+      "events": [
+        [
+          "session.begin",
+          24
+        ],
+        [
+          "vad.speech_start",
+          1707
+        ],
+        [
+          "transcript.partial",
+          2223
+        ],
+        [
+          "transcript.partial",
+          2227
+        ],
+        [
+          "vad.speech_end",
+          2429
+        ],
+        [
+          "transcript.partial",
+          2448
+        ],
+        [
+          "transcript.final",
+          2484
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 55,
+      "final_after_audio_end_ms": null,
+      "id": "media-01",
+      "lang": "en",
+      "reference": "pause",
+      "wer": 0.0
+    },
+    {
+      "text": null,
+      "events": [
+        [
+          "session.begin",
+          26
+        ],
+        [
+          "pong",
+          5018
+        ],
+        [
+          "pong",
+          10023
+        ],
+        [
+          "pong",
+          15030
+        ],
+        [
+          "pong",
+          20031
+        ],
+        [
+          "pong",
+          25036
+        ]
+      ],
+      "order_ok": false,
+      "final_after_speech_end_ms": null,
+      "final_after_audio_end_ms": null,
+      "id": "media-02",
+      "lang": "en",
+      "reference": "play",
+      "wer": null
+    },
+    {
+      "text": "Next song.",
+      "events": [
+        [
+          "session.begin",
+          6
+        ],
+        [
+          "vad.speech_start",
+          1387
+        ],
+        [
+          "transcript.partial",
+          1827
+        ],
+        [
+          "transcript.partial",
+          1829
+        ],
+        [
+          "vad.speech_end",
+          2833
+        ],
+        [
+          "transcript.partial",
+          2851
+        ],
+        [
+          "transcript.final",
+          2892
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "media-03",
+      "lang": "en",
+      "reference": "next song",
+      "wer": 0.0
+    },
+    {
+      "text": "Volume up.",
+      "events": [
+        [
+          "session.begin",
+          21
+        ],
+        [
+          "vad.speech_start",
+          1386
+        ],
+        [
+          "transcript.partial",
+          1821
+        ],
+        [
+          "transcript.partial",
+          1824
+        ],
+        [
+          "transcript.partial",
+          1828
+        ],
+        [
+          "transcript.partial",
+          1832
+        ],
+        [
+          "vad.speech_end",
+          2271
+        ],
+        [
+          "transcript.partial",
+          2286
+        ],
+        [
+          "transcript.partial",
+          2291
+        ],
+        [
+          "transcript.partial",
+          2295
+        ],
+        [
+          "transcript.partial",
+          2299
+        ],
+        [
+          "transcript.partial",
+          2303
+        ],
+        [
+          "transcript.final",
+          2318
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 47,
+      "final_after_audio_end_ms": null,
+      "id": "media-04",
+      "lang": "en",
+      "reference": "volume up",
+      "wer": 0.0
+    },
+    {
+      "text": null,
+      "events": [
+        [
+          "session.begin",
+          26
+        ],
+        [
+          "pong",
+          5018
+        ],
+        [
+          "pong",
+          10023
+        ],
+        [
+          "pong",
+          15029
+        ],
+        [
+          "pong",
+          20030
+        ],
+        [
+          "pong",
+          25037
+        ]
+      ],
+      "order_ok": false,
+      "final_after_speech_end_ms": null,
+      "final_after_audio_end_ms": null,
+      "id": "media-05",
+      "lang": "en",
+      "reference": "mute",
+      "wer": null
+    },
+    {
+      "text": "Play my workout playlist.",
+      "events": [
+        [
+          "session.begin",
+          14
+        ],
+        [
+          "vad.speech_start",
+          1391
+        ],
+        [
+          "transcript.partial",
+          1855
+        ],
+        [
+          "transcript.partial",
+          1858
+        ],
+        [
+          "transcript.partial",
+          1862
+        ],
+        [
+          "transcript.partial",
+          1865
+        ],
+        [
+          "vad.speech_end",
+          2681
+        ],
+        [
+          "transcript.partial",
+          2698
+        ],
+        [
+          "transcript.partial",
+          2702
+        ],
+        [
+          "transcript.partial",
+          2707
+        ],
+        [
+          "transcript.partial",
+          2712
+        ],
+        [
+          "transcript.partial",
+          2717
+        ],
+        [
+          "transcript.final",
+          2748
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 68,
+      "final_after_audio_end_ms": null,
+      "id": "media-06",
+      "lang": "en",
+      "reference": "play my workout playlist",
+      "wer": 0.0
+    },
+    {
+      "text": "github.com.",
+      "events": [
+        [
+          "session.begin",
+          27
+        ],
+        [
+          "vad.speech_start",
+          1547
+        ],
+        [
+          "transcript.partial",
+          2065
+        ],
+        [
+          "vad.speech_end",
+          2272
+        ],
+        [
+          "transcript.partial",
+          2290
+        ],
+        [
+          "transcript.partial",
+          2294
+        ],
+        [
+          "transcript.partial",
+          2298
+        ],
+        [
+          "transcript.partial",
+          2303
+        ],
+        [
+          "transcript.partial",
+          2307
+        ],
+        [
+          "transcript.partial",
+          2311
+        ],
+        [
+          "transcript.partial",
+          2314
+        ],
+        [
+          "transcript.partial",
+          2319
+        ],
+        [
+          "transcript.final",
+          2327
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 55,
+      "final_after_audio_end_ms": null,
+      "id": "web-01",
+      "lang": "en",
+      "reference": "open github dot com",
+      "wer": 1.0
+    },
+    {
+      "text": "Search the web for Python asyncio timeouts.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1146
+        ],
+        [
+          "transcript.partial",
+          1582
+        ],
+        [
+          "transcript.partial",
+          1585
+        ],
+        [
+          "transcript.partial",
+          1589
+        ],
+        [
+          "transcript.partial",
+          1592
+        ],
+        [
+          "transcript.partial",
+          1596
+        ],
+        [
+          "transcript.partial",
+          2616
+        ],
+        [
+          "transcript.partial",
+          2620
+        ],
+        [
+          "transcript.partial",
+          2623
+        ],
+        [
+          "transcript.partial",
+          2627
+        ],
+        [
+          "transcript.partial",
+          2631
+        ],
+        [
+          "transcript.partial",
+          2635
+        ],
+        [
+          "transcript.partial",
+          2639
+        ],
+        [
+          "transcript.partial",
+          2643
+        ],
+        [
+          "transcript.partial",
+          2647
+        ],
+        [
+          "transcript.partial",
+          2652
+        ],
+        [
+          "transcript.partial",
+          3582
+        ],
+        [
+          "transcript.partial",
+          3586
+        ],
+        [
+          "transcript.partial",
+          3590
+        ],
+        [
+          "transcript.partial",
+          3594
+        ],
+        [
+          "transcript.partial",
+          3599
+        ],
+        [
+          "transcript.partial",
+          3603
+        ],
+        [
+          "transcript.partial",
+          3608
+        ],
+        [
+          "transcript.partial",
+          3612
+        ],
+        [
+          "transcript.partial",
+          3616
+        ],
+        [
+          "transcript.partial",
+          3621
+        ],
+        [
+          "transcript.partial",
+          3624
+        ],
+        [
+          "transcript.partial",
+          3629
+        ],
+        [
+          "transcript.partial",
+          3632
+        ],
+        [
+          "vad.speech_end",
+          4367
+        ],
+        [
+          "transcript.partial",
+          4385
+        ],
+        [
+          "transcript.partial",
+          4390
+        ],
+        [
+          "transcript.partial",
+          4395
+        ],
+        [
+          "transcript.partial",
+          4401
+        ],
+        [
+          "transcript.partial",
+          4405
+        ],
+        [
+          "transcript.partial",
+          4408
+        ],
+        [
+          "transcript.final",
+          4443
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 76,
+      "final_after_audio_end_ms": 416,
+      "id": "web-02",
+      "lang": "en",
+      "reference": "search the web for Python asyncio timeouts",
+      "wer": 0.0
+    },
+    {
+      "text": "Open YouTube.",
+      "events": [
+        [
+          "session.begin",
+          24
+        ],
+        [
+          "vad.speech_start",
+          1949
+        ],
+        [
+          "transcript.partial",
+          2384
+        ],
+        [
+          "transcript.partial",
+          2386
+        ],
+        [
+          "transcript.partial",
+          2390
+        ],
+        [
+          "vad.speech_end",
+          2994
+        ],
+        [
+          "transcript.partial",
+          3012
+        ],
+        [
+          "transcript.partial",
+          3016
+        ],
+        [
+          "transcript.partial",
+          3021
+        ],
+        [
+          "transcript.partial",
+          3025
+        ],
+        [
+          "transcript.partial",
+          3030
+        ],
+        [
+          "transcript.final",
+          3055
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 61,
+      "final_after_audio_end_ms": null,
+      "id": "web-03",
+      "lang": "en",
+      "reference": "open YouTube",
+      "wer": 0.0
+    },
+    {
+      "text": "Open a new tab.",
+      "events": [
+        [
+          "session.begin",
+          23
+        ],
+        [
+          "vad.speech_start",
+          1869
+        ],
+        [
+          "transcript.partial",
+          2305
+        ],
+        [
+          "transcript.partial",
+          2307
+        ],
+        [
+          "transcript.partial",
+          2311
+        ],
+        [
+          "transcript.partial",
+          2315
+        ],
+        [
+          "vad.speech_end",
+          2994
+        ],
+        [
+          "transcript.partial",
+          3012
+        ],
+        [
+          "transcript.partial",
+          3016
+        ],
+        [
+          "transcript.partial",
+          3021
+        ],
+        [
+          "transcript.partial",
+          3026
+        ],
+        [
+          "transcript.partial",
+          3029
+        ],
+        [
+          "transcript.final",
+          3055
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 61,
+      "final_after_audio_end_ms": null,
+      "id": "web-04",
+      "lang": "en",
+      "reference": "open a new tab",
+      "wer": 0.0
+    },
+    {
+      "text": "Go back.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1224
+        ],
+        [
+          "transcript.partial",
+          1740
+        ],
+        [
+          "transcript.partial",
+          1743
+        ],
+        [
+          "transcript.partial",
+          1748
+        ],
+        [
+          "transcript.partial",
+          1751
+        ],
+        [
+          "vad.speech_end",
+          1866
+        ],
+        [
+          "transcript.partial",
+          1883
+        ],
+        [
+          "transcript.partial",
+          1887
+        ],
+        [
+          "transcript.partial",
+          1890
+        ],
+        [
+          "transcript.final",
+          1917
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 50,
+      "final_after_audio_end_ms": null,
+      "id": "web-05",
+      "lang": "en",
+      "reference": "go back",
+      "wer": 0.0
+    },
+    {
+      "text": "Bookmark this page.",
+      "events": [
+        [
+          "session.begin",
+          13
+        ],
+        [
+          "vad.speech_start",
+          1866
+        ],
+        [
+          "transcript.partial",
+          2383
+        ],
+        [
+          "transcript.partial",
+          2385
+        ],
+        [
+          "transcript.partial",
+          2389
+        ],
+        [
+          "transcript.partial",
+          2393
+        ],
+        [
+          "vad.speech_end",
+          3315
+        ],
+        [
+          "transcript.partial",
+          3332
+        ],
+        [
+          "transcript.partial",
+          3335
+        ],
+        [
+          "transcript.partial",
+          3339
+        ],
+        [
+          "transcript.partial",
+          3344
+        ],
+        [
+          "transcript.partial",
+          3348
+        ],
+        [
+          "transcript.final",
+          3370
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 55,
+      "final_after_audio_end_ms": null,
+      "id": "web-06",
+      "lang": "en",
+      "reference": "bookmark this page",
+      "wer": 0.0
+    },
+    {
+      "text": "the screen.",
+      "events": [
+        [
+          "session.begin",
+          29
+        ],
+        [
+          "vad.speech_start",
+          1869
+        ],
+        [
+          "transcript.partial",
+          2303
+        ],
+        [
+          "transcript.partial",
+          2306
+        ],
+        [
+          "transcript.partial",
+          2309
+        ],
+        [
+          "transcript.partial",
+          2313
+        ],
+        [
+          "vad.speech_end",
+          2593
+        ],
+        [
+          "transcript.partial",
+          2609
+        ],
+        [
+          "transcript.partial",
+          2614
+        ],
+        [
+          "transcript.partial",
+          2618
+        ],
+        [
+          "transcript.final",
+          2653
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "sys-01",
+      "lang": "en",
+      "reference": "lock the screen",
+      "wer": 0.333
+    },
+    {
+      "text": "Take a screenshot.",
+      "events": [
+        [
+          "session.begin",
+          27
+        ],
+        [
+          "vad.speech_start",
+          2028
+        ],
+        [
+          "transcript.partial",
+          2545
+        ],
+        [
+          "transcript.partial",
+          2548
+        ],
+        [
+          "transcript.partial",
+          2551
+        ],
+        [
+          "transcript.partial",
+          2555
+        ],
+        [
+          "transcript.partial",
+          2558
+        ],
+        [
+          "transcript.partial",
+          2562
+        ],
+        [
+          "vad.speech_end",
+          3235
+        ],
+        [
+          "transcript.partial",
+          3251
+        ],
+        [
+          "transcript.partial",
+          3255
+        ],
+        [
+          "transcript.partial",
+          3260
+        ],
+        [
+          "transcript.partial",
+          3264
+        ],
+        [
+          "transcript.partial",
+          3269
+        ],
+        [
+          "transcript.final",
+          3300
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 66,
+      "final_after_audio_end_ms": null,
+      "id": "sys-02",
+      "lang": "en",
+      "reference": "take a screenshot",
+      "wer": 0.0
+    },
+    {
+      "text": "On Wi-Fi off.",
+      "events": [
+        [
+          "session.begin",
+          29
+        ],
+        [
+          "vad.speech_start",
+          2112
+        ],
+        [
+          "transcript.partial",
+          2550
+        ],
+        [
+          "transcript.partial",
+          2553
+        ],
+        [
+          "transcript.partial",
+          2557
+        ],
+        [
+          "transcript.partial",
+          2561
+        ],
+        [
+          "transcript.partial",
+          2565
+        ],
+        [
+          "vad.speech_end",
+          3160
+        ],
+        [
+          "transcript.partial",
+          3177
+        ],
+        [
+          "transcript.partial",
+          3181
+        ],
+        [
+          "transcript.partial",
+          3186
+        ],
+        [
+          "transcript.partial",
+          3190
+        ],
+        [
+          "transcript.partial",
+          3195
+        ],
+        [
+          "transcript.partial",
+          3199
+        ],
+        [
+          "transcript.final",
+          3249
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 89,
+      "final_after_audio_end_ms": null,
+      "id": "sys-03",
+      "lang": "en",
+      "reference": "turn Wi-Fi off",
+      "wer": 0.333
+    },
+    {
+      "text": "Bluetooth on.",
+      "events": [
+        [
+          "session.begin",
+          29
+        ],
+        [
+          "vad.speech_start",
+          2110
+        ],
+        [
+          "transcript.partial",
+          2545
+        ],
+        [
+          "transcript.partial",
+          2547
+        ],
+        [
+          "transcript.partial",
+          2551
+        ],
+        [
+          "transcript.partial",
+          2555
+        ],
+        [
+          "transcript.partial",
+          2559
+        ],
+        [
+          "transcript.partial",
+          2563
+        ],
+        [
+          "transcript.partial",
+          2566
+        ],
+        [
+          "vad.speech_end",
+          2995
+        ],
+        [
+          "transcript.partial",
+          3011
+        ],
+        [
+          "transcript.partial",
+          3015
+        ],
+        [
+          "transcript.partial",
+          3018
+        ],
+        [
+          "transcript.partial",
+          3023
+        ],
+        [
+          "transcript.partial",
+          3027
+        ],
+        [
+          "transcript.partial",
+          3031
+        ],
+        [
+          "transcript.final",
+          3051
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 56,
+      "final_after_audio_end_ms": null,
+      "id": "sys-04",
+      "lang": "en",
+      "reference": "turn Bluetooth on",
+      "wer": 0.333
+    },
+    {
+      "text": "Brightness down.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1546
+        ],
+        [
+          "transcript.partial",
+          2000
+        ],
+        [
+          "transcript.partial",
+          2002
+        ],
+        [
+          "transcript.partial",
+          2007
+        ],
+        [
+          "transcript.partial",
+          2011
+        ],
+        [
+          "transcript.partial",
+          2016
+        ],
+        [
+          "transcript.partial",
+          2019
+        ],
+        [
+          "vad.speech_end",
+          2592
+        ],
+        [
+          "transcript.partial",
+          2609
+        ],
+        [
+          "transcript.partial",
+          2613
+        ],
+        [
+          "transcript.final",
+          2654
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 62,
+      "final_after_audio_end_ms": null,
+      "id": "sys-05",
+      "lang": "en",
+      "reference": "brightness down",
+      "wer": 0.0
+    },
+    {
+      "text": "What time is it?",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1226
+        ],
+        [
+          "transcript.partial",
+          1743
+        ],
+        [
+          "transcript.partial",
+          1746
+        ],
+        [
+          "transcript.partial",
+          1750
+        ],
+        [
+          "transcript.partial",
+          1753
+        ],
+        [
+          "vad.speech_end",
+          2593
+        ],
+        [
+          "transcript.partial",
+          2609
+        ],
+        [
+          "transcript.partial",
+          2613
+        ],
+        [
+          "transcript.partial",
+          2618
+        ],
+        [
+          "transcript.partial",
+          2622
+        ],
+        [
+          "transcript.partial",
+          2626
+        ],
+        [
+          "transcript.final",
+          2654
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 61,
+      "final_after_audio_end_ms": null,
+      "id": "sys-06",
+      "lang": "en",
+      "reference": "what time is it",
+      "wer": 0.0
+    },
+    {
+      "text": "What's the battery level?",
+      "events": [
+        [
+          "session.begin",
+          14
+        ],
+        [
+          "vad.speech_start",
+          1389
+        ],
+        [
+          "transcript.partial",
+          1910
+        ],
+        [
+          "transcript.partial",
+          1910
+        ],
+        [
+          "transcript.partial",
+          1913
+        ],
+        [
+          "transcript.partial",
+          1918
+        ],
+        [
+          "transcript.partial",
+          1922
+        ],
+        [
+          "vad.speech_end",
+          2755
+        ],
+        [
+          "transcript.partial",
+          2772
+        ],
+        [
+          "transcript.partial",
+          2777
+        ],
+        [
+          "transcript.partial",
+          2781
+        ],
+        [
+          "transcript.partial",
+          2786
+        ],
+        [
+          "transcript.partial",
+          2790
+        ],
+        [
+          "transcript.final",
+          2823
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 68,
+      "final_after_audio_end_ms": null,
+      "id": "sys-07",
+      "lang": "en",
+      "reference": "what's the battery level",
+      "wer": 0.0
+    },
+    {
+      "text": "Move this window to the left top.",
+      "events": [
+        [
+          "session.begin",
+          26
+        ],
+        [
+          "vad.speech_start",
+          1304
+        ],
+        [
+          "transcript.partial",
+          1739
+        ],
+        [
+          "transcript.partial",
+          1742
+        ],
+        [
+          "transcript.partial",
+          1746
+        ],
+        [
+          "transcript.partial",
+          1749
+        ],
+        [
+          "transcript.partial",
+          2774
+        ],
+        [
+          "transcript.partial",
+          2778
+        ],
+        [
+          "transcript.partial",
+          2782
+        ],
+        [
+          "transcript.partial",
+          2786
+        ],
+        [
+          "transcript.partial",
+          2790
+        ],
+        [
+          "transcript.partial",
+          2795
+        ],
+        [
+          "transcript.partial",
+          2799
+        ],
+        [
+          "transcript.partial",
+          2802
+        ],
+        [
+          "vad.speech_end",
+          3475
+        ],
+        [
+          "transcript.partial",
+          3492
+        ],
+        [
+          "transcript.partial",
+          3497
+        ],
+        [
+          "transcript.partial",
+          3501
+        ],
+        [
+          "transcript.partial",
+          3505
+        ],
+        [
+          "transcript.partial",
+          3510
+        ],
+        [
+          "transcript.partial",
+          3513
+        ],
+        [
+          "transcript.final",
+          3549
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 74,
+      "final_after_audio_end_ms": null,
+      "id": "sys-08",
+      "lang": "en",
+      "reference": "move this window to the left half",
+      "wer": 0.143
+    },
+    {
+      "text": "Find the budget spreadsheet.",
+      "events": [
+        [
+          "session.begin",
+          23
+        ],
+        [
+          "vad.speech_start",
+          1466
+        ],
+        [
+          "transcript.partial",
+          1986
+        ],
+        [
+          "transcript.partial",
+          1988
+        ],
+        [
+          "transcript.partial",
+          1992
+        ],
+        [
+          "transcript.partial",
+          1996
+        ],
+        [
+          "transcript.partial",
+          2000
+        ],
+        [
+          "transcript.partial",
+          2933
+        ],
+        [
+          "transcript.partial",
+          2937
+        ],
+        [
+          "transcript.partial",
+          2941
+        ],
+        [
+          "transcript.partial",
+          2945
+        ],
+        [
+          "transcript.partial",
+          2949
+        ],
+        [
+          "transcript.partial",
+          2953
+        ],
+        [
+          "transcript.partial",
+          2956
+        ],
+        [
+          "vad.speech_end",
+          3075
+        ],
+        [
+          "transcript.partial",
+          3091
+        ],
+        [
+          "transcript.partial",
+          3095
+        ],
+        [
+          "transcript.partial",
+          3099
+        ],
+        [
+          "transcript.partial",
+          3104
+        ],
+        [
+          "transcript.partial",
+          3108
+        ],
+        [
+          "transcript.final",
+          3133
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "file-01",
+      "lang": "en",
+      "reference": "find the budget spreadsheet",
+      "wer": 0.0
+    },
+    {
+      "text": "Copy number two to documents report.",
+      "events": [
+        [
+          "session.begin",
+          13
+        ],
+        [
+          "vad.speech_start",
+          1307
+        ],
+        [
+          "transcript.partial",
+          1824
+        ],
+        [
+          "transcript.partial",
+          1826
+        ],
+        [
+          "transcript.partial",
+          1830
+        ],
+        [
+          "transcript.partial",
+          1834
+        ],
+        [
+          "transcript.partial",
+          1837
+        ],
+        [
+          "transcript.partial",
+          1841
+        ],
+        [
+          "transcript.partial",
+          2777
+        ],
+        [
+          "transcript.partial",
+          2780
+        ],
+        [
+          "transcript.partial",
+          2784
+        ],
+        [
+          "transcript.partial",
+          2789
+        ],
+        [
+          "transcript.partial",
+          2792
+        ],
+        [
+          "transcript.partial",
+          2796
+        ],
+        [
+          "transcript.partial",
+          2800
+        ],
+        [
+          "transcript.partial",
+          2803
+        ],
+        [
+          "transcript.partial",
+          2807
+        ],
+        [
+          "transcript.partial",
+          2812
+        ],
+        [
+          "transcript.partial",
+          3822
+        ],
+        [
+          "transcript.partial",
+          3826
+        ],
+        [
+          "transcript.partial",
+          3830
+        ],
+        [
+          "transcript.partial",
+          3834
+        ],
+        [
+          "transcript.partial",
+          3838
+        ],
+        [
+          "transcript.partial",
+          3843
+        ],
+        [
+          "vad.speech_end",
+          4044
+        ],
+        [
+          "transcript.partial",
+          4071
+        ],
+        [
+          "transcript.partial",
+          4075
+        ],
+        [
+          "transcript.partial",
+          4080
+        ],
+        [
+          "transcript.final",
+          4113
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 69,
+      "final_after_audio_end_ms": 88,
+      "id": "file-02",
+      "lang": "en",
+      "reference": "copy number two to Documents Reports",
+      "wer": 0.167
+    },
+    {
+      "text": "Move that to downloads.",
+      "events": [
+        [
+          "session.begin",
+          20
+        ],
+        [
+          "vad.speech_start",
+          1386
+        ],
+        [
+          "transcript.partial",
+          1826
+        ],
+        [
+          "transcript.partial",
+          1833
+        ],
+        [
+          "transcript.partial",
+          1840
+        ],
+        [
+          "transcript.partial",
+          1847
+        ],
+        [
+          "transcript.partial",
+          2855
+        ],
+        [
+          "transcript.partial",
+          2859
+        ],
+        [
+          "transcript.partial",
+          2863
+        ],
+        [
+          "transcript.partial",
+          2867
+        ],
+        [
+          "transcript.partial",
+          2871
+        ],
+        [
+          "transcript.partial",
+          2876
+        ],
+        [
+          "transcript.partial",
+          2879
+        ],
+        [
+          "vad.speech_end",
+          3078
+        ],
+        [
+          "transcript.partial",
+          3096
+        ],
+        [
+          "transcript.partial",
+          3099
+        ],
+        [
+          "transcript.partial",
+          3103
+        ],
+        [
+          "transcript.final",
+          3134
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 56,
+      "final_after_audio_end_ms": null,
+      "id": "file-03",
+      "lang": "en",
+      "reference": "move that to Downloads",
+      "wer": 0.0
+    },
+    {
+      "text": "and submit final report.",
+      "events": [
+        [
+          "session.begin",
+          9
+        ],
+        [
+          "vad.speech_start",
+          1630
+        ],
+        [
+          "transcript.partial",
+          2068
+        ],
+        [
+          "transcript.partial",
+          2071
+        ],
+        [
+          "transcript.partial",
+          2075
+        ],
+        [
+          "transcript.partial",
+          2079
+        ],
+        [
+          "transcript.partial",
+          2083
+        ],
+        [
+          "vad.speech_end",
+          2998
+        ],
+        [
+          "transcript.partial",
+          3016
+        ],
+        [
+          "transcript.partial",
+          3019
+        ],
+        [
+          "transcript.partial",
+          3025
+        ],
+        [
+          "transcript.partial",
+          3029
+        ],
+        [
+          "transcript.partial",
+          3032
+        ],
+        [
+          "transcript.partial",
+          3036
+        ],
+        [
+          "transcript.partial",
+          3040
+        ],
+        [
+          "transcript.final",
+          3061
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 63,
+      "final_after_audio_end_ms": null,
+      "id": "file-04",
+      "lang": "en",
+      "reference": "rename it to final report",
+      "wer": 0.6
+    },
+    {
+      "text": "Hand it over.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          1947
+        ],
+        [
+          "transcript.partial",
+          2383
+        ],
+        [
+          "transcript.partial",
+          2384
+        ],
+        [
+          "transcript.partial",
+          2389
+        ],
+        [
+          "transcript.partial",
+          2393
+        ],
+        [
+          "transcript.partial",
+          2397
+        ],
+        [
+          "transcript.partial",
+          2401
+        ],
+        [
+          "vad.speech_end",
+          2429
+        ],
+        [
+          "transcript.partial",
+          2446
+        ],
+        [
+          "transcript.partial",
+          2449
+        ],
+        [
+          "transcript.partial",
+          2453
+        ],
+        [
+          "transcript.partial",
+          2458
+        ],
+        [
+          "transcript.partial",
+          2463
+        ],
+        [
+          "transcript.final",
+          2492
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 63,
+      "final_after_audio_end_ms": null,
+      "id": "file-05",
+      "lang": "en",
+      "reference": "undo that",
+      "wer": 1.5
+    },
+    {
+      "text": "Open the second one.",
+      "events": [
+        [
+          "session.begin",
+          16
+        ],
+        [
+          "vad.speech_start",
+          2028
+        ],
+        [
+          "transcript.partial",
+          2544
+        ],
+        [
+          "transcript.partial",
+          2547
+        ],
+        [
+          "transcript.partial",
+          2551
+        ],
+        [
+          "transcript.partial",
+          2555
+        ],
+        [
+          "transcript.partial",
+          2558
+        ],
+        [
+          "transcript.partial",
+          3496
+        ],
+        [
+          "transcript.partial",
+          3499
+        ],
+        [
+          "transcript.partial",
+          3504
+        ],
+        [
+          "transcript.partial",
+          3507
+        ],
+        [
+          "transcript.partial",
+          3512
+        ],
+        [
+          "vad.speech_end",
+          3555
+        ],
+        [
+          "transcript.partial",
+          3573
+        ],
+        [
+          "transcript.partial",
+          3577
+        ],
+        [
+          "transcript.final",
+          3615
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 60,
+      "final_after_audio_end_ms": null,
+      "id": "file-06",
+      "lang": "en",
+      "reference": "open the second one",
+      "wer": 0.0
+    },
+    {
+      "text": "Find my resume.",
+      "events": [
+        [
+          "session.begin",
+          26
+        ],
+        [
+          "vad.speech_start",
+          905
+        ],
+        [
+          "transcript.partial",
+          1340
+        ],
+        [
+          "transcript.partial",
+          1343
+        ],
+        [
+          "transcript.partial",
+          1351
+        ],
+        [
+          "transcript.partial",
+          1355
+        ],
+        [
+          "transcript.partial",
+          1362
+        ],
+        [
+          "transcript.partial",
+          1368
+        ],
+        [
+          "transcript.partial",
+          1374
+        ],
+        [
+          "vad.speech_end",
+          1549
+        ],
+        [
+          "transcript.partial",
+          1573
+        ],
+        [
+          "transcript.final",
+          1609
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 61,
+      "final_after_audio_end_ms": null,
+      "id": "file-07",
+      "lang": "en",
+      "reference": "find my resume",
+      "wer": 0.0
+    },
+    {
+      "text": "Show recent files.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          984
+        ],
+        [
+          "transcript.partial",
+          1423
+        ],
+        [
+          "transcript.partial",
+          1426
+        ],
+        [
+          "transcript.partial",
+          2454
+        ],
+        [
+          "transcript.partial",
+          2457
+        ],
+        [
+          "transcript.partial",
+          2461
+        ],
+        [
+          "transcript.partial",
+          2466
+        ],
+        [
+          "vad.speech_end",
+          2755
+        ],
+        [
+          "transcript.partial",
+          2781
+        ],
+        [
+          "transcript.partial",
+          2788
+        ],
+        [
+          "transcript.partial",
+          2799
+        ],
+        [
+          "transcript.final",
+          2818
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 63,
+      "final_after_audio_end_ms": null,
+      "id": "file-08",
+      "lang": "en",
+      "reference": "show recent files",
+      "wer": 0.0
+    },
+    {
+      "text": "Put this in the trash.",
+      "events": [
+        [
+          "session.begin",
+          31
+        ],
+        [
+          "vad.speech_start",
+          1949
+        ],
+        [
+          "transcript.partial",
+          2466
+        ],
+        [
+          "transcript.partial",
+          2469
+        ],
+        [
+          "transcript.partial",
+          2473
+        ],
+        [
+          "transcript.partial",
+          2478
+        ],
+        [
+          "transcript.partial",
+          2482
+        ],
+        [
+          "transcript.partial",
+          2485
+        ],
+        [
+          "vad.speech_end",
+          3398
+        ],
+        [
+          "transcript.partial",
+          3419
+        ],
+        [
+          "transcript.partial",
+          3422
+        ],
+        [
+          "transcript.partial",
+          3427
+        ],
+        [
+          "transcript.partial",
+          3432
+        ],
+        [
+          "transcript.partial",
+          3435
+        ],
+        [
+          "transcript.partial",
+          3438
+        ],
+        [
+          "transcript.final",
+          3462
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 64,
+      "final_after_audio_end_ms": null,
+      "id": "file-09",
+      "lang": "en",
+      "reference": "put this in the trash",
+      "wer": 0.0
+    },
+    {
+      "text": "Delete everything in my home folder.",
+      "events": [
+        [
+          "session.begin",
+          10
+        ],
+        [
+          "vad.speech_start",
+          1629
+        ],
+        [
+          "transcript.partial",
+          2081
+        ],
+        [
+          "transcript.partial",
+          2083
+        ],
+        [
+          "transcript.partial",
+          2088
+        ],
+        [
+          "transcript.partial",
+          2092
+        ],
+        [
+          "transcript.partial",
+          2096
+        ],
+        [
+          "transcript.partial",
+          2100
+        ],
+        [
+          "transcript.partial",
+          3096
+        ],
+        [
+          "transcript.partial",
+          3100
+        ],
+        [
+          "transcript.partial",
+          3104
+        ],
+        [
+          "transcript.partial",
+          3108
+        ],
+        [
+          "transcript.partial",
+          3111
+        ],
+        [
+          "transcript.partial",
+          3116
+        ],
+        [
+          "transcript.partial",
+          3120
+        ],
+        [
+          "vad.speech_end",
+          3237
+        ],
+        [
+          "transcript.partial",
+          3256
+        ],
+        [
+          "transcript.partial",
+          3258
+        ],
+        [
+          "transcript.partial",
+          3264
+        ],
+        [
+          "transcript.partial",
+          3268
+        ],
+        [
+          "transcript.partial",
+          3272
+        ],
+        [
+          "transcript.final",
+          3302
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 65,
+      "final_after_audio_end_ms": null,
+      "id": "file-10",
+      "lang": "en",
+      "reference": "delete everything in my home folder",
+      "wer": 0.0
+    },
+    {
+      "text": "Remind me in 10 minutes to stretch.",
+      "events": [
+        [
+          "session.begin",
+          20
+        ],
+        [
+          "vad.speech_start",
+          1548
+        ],
+        [
+          "transcript.partial",
+          1985
+        ],
+        [
+          "transcript.partial",
+          1988
+        ],
+        [
+          "transcript.partial",
+          1992
+        ],
+        [
+          "transcript.partial",
+          1995
+        ],
+        [
+          "transcript.partial",
+          1999
+        ],
+        [
+          "transcript.partial",
+          3020
+        ],
+        [
+          "transcript.partial",
+          3023
+        ],
+        [
+          "transcript.partial",
+          3027
+        ],
+        [
+          "transcript.partial",
+          3030
+        ],
+        [
+          "transcript.partial",
+          3035
+        ],
+        [
+          "transcript.partial",
+          3038
+        ],
+        [
+          "transcript.partial",
+          3042
+        ],
+        [
+          "transcript.partial",
+          3046
+        ],
+        [
+          "transcript.partial",
+          3050
+        ],
+        [
+          "transcript.partial",
+          3983
+        ],
+        [
+          "transcript.partial",
+          3987
+        ],
+        [
+          "transcript.partial",
+          3991
+        ],
+        [
+          "transcript.partial",
+          3995
+        ],
+        [
+          "transcript.partial",
+          3999
+        ],
+        [
+          "transcript.partial",
+          4004
+        ],
+        [
+          "transcript.partial",
+          4008
+        ],
+        [
+          "vad.speech_end",
+          4206
+        ],
+        [
+          "transcript.partial",
+          4223
+        ],
+        [
+          "transcript.partial",
+          4227
+        ],
+        [
+          "transcript.final",
+          4287
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 81,
+      "final_after_audio_end_ms": 260,
+      "id": "rem-01",
+      "lang": "en",
+      "reference": "remind me in ten minutes to stretch",
+      "wer": 0.143
+    },
+    {
+      "text": "Remind me tomorrow morning to call Ravi.",
+      "events": [
+        [
+          "session.begin",
+          20
+        ],
+        [
+          "vad.speech_start",
+          1388
+        ],
+        [
+          "transcript.partial",
+          1932
+        ],
+        [
+          "transcript.partial",
+          1935
+        ],
+        [
+          "transcript.partial",
+          1939
+        ],
+        [
+          "transcript.partial",
+          1943
+        ],
+        [
+          "transcript.partial",
+          1947
+        ],
+        [
+          "transcript.partial",
+          1951
+        ],
+        [
+          "transcript.partial",
+          2943
+        ],
+        [
+          "transcript.partial",
+          2948
+        ],
+        [
+          "transcript.partial",
+          2951
+        ],
+        [
+          "transcript.partial",
+          2955
+        ],
+        [
+          "transcript.partial",
+          2959
+        ],
+        [
+          "transcript.partial",
+          2964
+        ],
+        [
+          "transcript.partial",
+          2967
+        ],
+        [
+          "transcript.partial",
+          2971
+        ],
+        [
+          "transcript.partial",
+          2975
+        ],
+        [
+          "transcript.partial",
+          2981
+        ],
+        [
+          "transcript.partial",
+          3910
+        ],
+        [
+          "transcript.partial",
+          3914
+        ],
+        [
+          "transcript.partial",
+          3918
+        ],
+        [
+          "transcript.partial",
+          3922
+        ],
+        [
+          "transcript.partial",
+          3927
+        ],
+        [
+          "transcript.partial",
+          3931
+        ],
+        [
+          "transcript.partial",
+          3935
+        ],
+        [
+          "vad.speech_end",
+          3972
+        ],
+        [
+          "transcript.partial",
+          3990
+        ],
+        [
+          "transcript.partial",
+          3995
+        ],
+        [
+          "transcript.partial",
+          4002
+        ],
+        [
+          "transcript.partial",
+          4007
+        ],
+        [
+          "transcript.final",
+          4041
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 69,
+      "final_after_audio_end_ms": 7,
+      "id": "rem-02",
+      "lang": "en",
+      "reference": "remind me tomorrow morning to call Ravi",
+      "wer": 0.0
+    },
+    {
+      "text": "Set a timer for 5 minutes.",
+      "events": [
+        [
+          "session.begin",
+          4
+        ],
+        [
+          "vad.speech_start",
+          1227
+        ],
+        [
+          "transcript.partial",
+          1749
+        ],
+        [
+          "transcript.partial",
+          1752
+        ],
+        [
+          "transcript.partial",
+          1756
+        ],
+        [
+          "transcript.partial",
+          1760
+        ],
+        [
+          "transcript.partial",
+          2784
+        ],
+        [
+          "transcript.partial",
+          2787
+        ],
+        [
+          "transcript.partial",
+          2792
+        ],
+        [
+          "transcript.partial",
+          2796
+        ],
+        [
+          "transcript.partial",
+          2799
+        ],
+        [
+          "transcript.partial",
+          2803
+        ],
+        [
+          "transcript.partial",
+          2807
+        ],
+        [
+          "vad.speech_end",
+          3326
+        ],
+        [
+          "transcript.partial",
+          3345
+        ],
+        [
+          "transcript.partial",
+          3349
+        ],
+        [
+          "transcript.partial",
+          3353
+        ],
+        [
+          "transcript.final",
+          3394
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 68,
+      "final_after_audio_end_ms": null,
+      "id": "rem-03",
+      "lang": "en",
+      "reference": "set a timer for five minutes",
+      "wer": 0.167
+    },
+    {
+      "text": "Remind me on Friday at 3:00 p.m. about the review.",
+      "events": [
+        [
+          "session.begin",
+          9
+        ],
+        [
+          "vad.speech_start",
+          1388
+        ],
+        [
+          "transcript.partial",
+          1907
+        ],
+        [
+          "transcript.partial",
+          1913
+        ],
+        [
+          "transcript.partial",
+          1914
+        ],
+        [
+          "transcript.partial",
+          1918
+        ],
+        [
+          "transcript.partial",
+          1922
+        ],
+        [
+          "transcript.partial",
+          2936
+        ],
+        [
+          "transcript.partial",
+          2940
+        ],
+        [
+          "transcript.partial",
+          2944
+        ],
+        [
+          "transcript.partial",
+          2948
+        ],
+        [
+          "transcript.partial",
+          2952
+        ],
+        [
+          "transcript.partial",
+          2956
+        ],
+        [
+          "transcript.partial",
+          2960
+        ],
+        [
+          "transcript.partial",
+          2964
+        ],
+        [
+          "transcript.partial",
+          2968
+        ],
+        [
+          "transcript.partial",
+          2972
+        ],
+        [
+          "transcript.partial",
+          2976
+        ],
+        [
+          "transcript.partial",
+          2980
+        ],
+        [
+          "transcript.partial",
+          2984
+        ],
+        [
+          "transcript.partial",
+          2988
+        ],
+        [
+          "transcript.partial",
+          3903
+        ],
+        [
+          "transcript.partial",
+          3907
+        ],
+        [
+          "transcript.partial",
+          3911
+        ],
+        [
+          "transcript.partial",
+          3916
+        ],
+        [
+          "transcript.partial",
+          3920
+        ],
+        [
+          "transcript.partial",
+          3925
+        ],
+        [
+          "transcript.partial",
+          3928
+        ],
+        [
+          "transcript.partial",
+          3932
+        ],
+        [
+          "transcript.partial",
+          3936
+        ],
+        [
+          "transcript.partial",
+          3941
+        ],
+        [
+          "transcript.partial",
+          3945
+        ],
+        [
+          "transcript.partial",
+          3949
+        ],
+        [
+          "transcript.partial",
+          3954
+        ],
+        [
+          "transcript.partial",
+          3957
+        ],
+        [
+          "vad.speech_end",
+          4045
+        ],
+        [
+          "transcript.partial",
+          4065
+        ],
+        [
+          "transcript.partial",
+          4067
+        ],
+        [
+          "transcript.partial",
+          4072
+        ],
+        [
+          "transcript.partial",
+          4077
+        ],
+        [
+          "transcript.final",
+          4174
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 129,
+      "final_after_audio_end_ms": 148,
+      "id": "rem-04",
+      "lang": "en",
+      "reference": "remind me on Friday at 3 pm about the review",
+      "wer": 0.1
+    },
+    {
+      "text": "Set a reminder.",
+      "events": [
+        [
+          "session.begin",
+          22
+        ],
+        [
+          "vad.speech_start",
+          744
+        ],
+        [
+          "transcript.partial",
+          1261
+        ],
+        [
+          "transcript.partial",
+          1264
+        ],
+        [
+          "transcript.partial",
+          1268
+        ],
+        [
+          "transcript.partial",
+          1271
+        ],
+        [
+          "transcript.partial",
+          1275
+        ],
+        [
+          "transcript.partial",
+          2291
+        ],
+        [
+          "transcript.partial",
+          2296
+        ],
+        [
+          "transcript.partial",
+          2299
+        ],
+        [
+          "transcript.partial",
+          2303
+        ],
+        [
+          "transcript.partial",
+          2307
+        ],
+        [
+          "vad.speech_end",
+          2995
+        ],
+        [
+          "transcript.partial",
+          3013
+        ],
+        [
+          "transcript.partial",
+          3017
+        ],
+        [
+          "transcript.final",
+          3048
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 54,
+      "final_after_audio_end_ms": null,
+      "id": "rem-05",
+      "lang": "en",
+      "reference": "set a reminder",
+      "wer": 0.0
+    },
+    {
+      "text": "What are my reminders?",
+      "events": [
+        [
+          "session.begin",
+          17
+        ],
+        [
+          "vad.speech_start",
+          1388
+        ],
+        [
+          "transcript.partial",
+          1907
+        ],
+        [
+          "transcript.partial",
+          1910
+        ],
+        [
+          "transcript.partial",
+          1915
+        ],
+        [
+          "transcript.partial",
+          1919
+        ],
+        [
+          "transcript.partial",
+          1923
+        ],
+        [
+          "vad.speech_end",
+          2838
+        ],
+        [
+          "transcript.partial",
+          2857
+        ],
+        [
+          "transcript.partial",
+          2861
+        ],
+        [
+          "transcript.partial",
+          2866
+        ],
+        [
+          "transcript.partial",
+          2871
+        ],
+        [
+          "transcript.partial",
+          2875
+        ],
+        [
+          "transcript.final",
+          2915
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 77,
+      "final_after_audio_end_ms": null,
+      "id": "rem-06",
+      "lang": "en",
+      "reference": "what are my reminders",
+      "wer": 0.0
+    },
+    {
+      "text": "Cancel the last reminder.",
+      "events": [
+        [
+          "session.begin",
+          13
+        ],
+        [
+          "vad.speech_start",
+          1386
+        ],
+        [
+          "transcript.partial",
+          1825
+        ],
+        [
+          "transcript.partial",
+          1828
+        ],
+        [
+          "transcript.partial",
+          1832
+        ],
+        [
+          "transcript.partial",
+          1836
+        ],
+        [
+          "transcript.partial",
+          1840
+        ],
+        [
+          "transcript.partial",
+          1844
+        ],
+        [
+          "vad.speech_end",
+          2838
+        ],
+        [
+          "transcript.partial",
+          2855
+        ],
+        [
+          "transcript.partial",
+          2859
+        ],
+        [
+          "transcript.partial",
+          2864
+        ],
+        [
+          "transcript.partial",
+          2868
+        ],
+        [
+          "transcript.partial",
+          2873
+        ],
+        [
+          "transcript.partial",
+          2877
+        ],
+        [
+          "transcript.partial",
+          2880
+        ],
+        [
+          "transcript.partial",
+          2884
+        ],
+        [
+          "transcript.final",
+          2899
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 62,
+      "final_after_audio_end_ms": null,
+      "id": "rem-07",
+      "lang": "en",
+      "reference": "cancel the last reminder",
+      "wer": 0.0
+    },
+    {
+      "text": "Snooze for 10 minutes.",
+      "events": [
+        [
+          "session.begin",
+          20
+        ],
+        [
+          "vad.speech_start",
+          1391
+        ],
+        [
+          "transcript.partial",
+          1910
+        ],
+        [
+          "transcript.partial",
+          1912
+        ],
+        [
+          "transcript.partial",
+          1916
+        ],
+        [
+          "transcript.partial",
+          1920
+        ],
+        [
+          "transcript.partial",
+          1923
+        ],
+        [
+          "transcript.partial",
+          1927
+        ],
+        [
+          "vad.speech_end",
+          2681
+        ],
+        [
+          "transcript.partial",
+          2700
+        ],
+        [
+          "transcript.partial",
+          2703
+        ],
+        [
+          "transcript.partial",
+          2708
+        ],
+        [
+          "transcript.partial",
+          2713
+        ],
+        [
+          "transcript.partial",
+          2717
+        ],
+        [
+          "transcript.final",
+          2754
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 73,
+      "final_after_audio_end_ms": null,
+      "id": "rem-08",
+      "lang": "en",
+      "reference": "snooze for ten minutes",
+      "wer": 0.25
+    },
+    {
+      "text": "What is the capital of Australia?",
+      "events": [
+        [
+          "session.begin",
+          15
+        ],
+        [
+          "vad.speech_start",
+          1065
+        ],
+        [
+          "transcript.partial",
+          1582
+        ],
+        [
+          "transcript.partial",
+          1585
+        ],
+        [
+          "transcript.partial",
+          1589
+        ],
+        [
+          "transcript.partial",
+          1593
+        ],
+        [
+          "transcript.partial",
+          2619
+        ],
+        [
+          "transcript.partial",
+          2622
+        ],
+        [
+          "transcript.partial",
+          2627
+        ],
+        [
+          "transcript.partial",
+          2631
+        ],
+        [
+          "transcript.partial",
+          2635
+        ],
+        [
+          "transcript.partial",
+          2639
+        ],
+        [
+          "transcript.partial",
+          2643
+        ],
+        [
+          "transcript.partial",
+          3586
+        ],
+        [
+          "transcript.partial",
+          3590
+        ],
+        [
+          "transcript.partial",
+          3594
+        ],
+        [
+          "transcript.partial",
+          3598
+        ],
+        [
+          "transcript.partial",
+          3602
+        ],
+        [
+          "vad.speech_end",
+          4050
+        ],
+        [
+          "transcript.partial",
+          4071
+        ],
+        [
+          "transcript.partial",
+          4074
+        ],
+        [
+          "transcript.partial",
+          4079
+        ],
+        [
+          "transcript.final",
+          4117
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 66,
+      "final_after_audio_end_ms": 85,
+      "id": "agent-01",
+      "lang": "en",
+      "reference": "what is the capital of Australia",
+      "wer": 0.0
+    },
+    {
+      "text": "Summarize this page.",
+      "events": [
+        [
+          "session.begin",
+          23
+        ],
+        [
+          "vad.speech_start",
+          1227
+        ],
+        [
+          "transcript.partial",
+          1662
+        ],
+        [
+          "transcript.partial",
+          1665
+        ],
+        [
+          "transcript.partial",
+          1669
+        ],
+        [
+          "transcript.partial",
+          1673
+        ],
+        [
+          "transcript.partial",
+          1677
+        ],
+        [
+          "transcript.partial",
+          2696
+        ],
+        [
+          "transcript.partial",
+          2699
+        ],
+        [
+          "transcript.partial",
+          2703
+        ],
+        [
+          "transcript.partial",
+          2707
+        ],
+        [
+          "transcript.partial",
+          2710
+        ],
+        [
+          "transcript.partial",
+          2715
+        ],
+        [
+          "transcript.partial",
+          2725
+        ],
+        [
+          "transcript.partial",
+          2729
+        ],
+        [
+          "vad.speech_end",
+          2756
+        ],
+        [
+          "transcript.partial",
+          2773
+        ],
+        [
+          "transcript.partial",
+          2776
+        ],
+        [
+          "transcript.partial",
+          2781
+        ],
+        [
+          "transcript.final",
+          2814
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "agent-02",
+      "lang": "en",
+      "reference": "summarise this page",
+      "wer": 0.333
+    },
+    {
+      "text": "What's on my calendar tomorrow?",
+      "events": [
+        [
+          "session.begin",
+          28
+        ],
+        [
+          "vad.speech_start",
+          1308
+        ],
+        [
+          "transcript.partial",
+          1747
+        ],
+        [
+          "transcript.partial",
+          1750
+        ],
+        [
+          "transcript.partial",
+          1754
+        ],
+        [
+          "transcript.partial",
+          1758
+        ],
+        [
+          "transcript.partial",
+          1763
+        ],
+        [
+          "transcript.partial",
+          2777
+        ],
+        [
+          "transcript.partial",
+          2780
+        ],
+        [
+          "transcript.partial",
+          2784
+        ],
+        [
+          "transcript.partial",
+          2789
+        ],
+        [
+          "transcript.partial",
+          2793
+        ],
+        [
+          "transcript.partial",
+          2797
+        ],
+        [
+          "transcript.partial",
+          2801
+        ],
+        [
+          "vad.speech_end",
+          3079
+        ],
+        [
+          "transcript.partial",
+          3097
+        ],
+        [
+          "transcript.partial",
+          3102
+        ],
+        [
+          "transcript.partial",
+          3106
+        ],
+        [
+          "transcript.partial",
+          3111
+        ],
+        [
+          "transcript.final",
+          3138
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "agent-03",
+      "lang": "en",
+      "reference": "what's on my calendar tomorrow",
+      "wer": 0.0
+    },
+    {
+      "text": "Draft a reply to the vendor saying we'll confirm on Friday.",
+      "events": [
+        [
+          "session.begin",
+          26
+        ],
+        [
+          "vad.speech_start",
+          1390
+        ],
+        [
+          "transcript.partial",
+          1907
+        ],
+        [
+          "transcript.partial",
+          1911
+        ],
+        [
+          "transcript.partial",
+          1915
+        ],
+        [
+          "transcript.partial",
+          1918
+        ],
+        [
+          "transcript.partial",
+          1922
+        ],
+        [
+          "transcript.partial",
+          2939
+        ],
+        [
+          "transcript.partial",
+          2943
+        ],
+        [
+          "transcript.partial",
+          2947
+        ],
+        [
+          "transcript.partial",
+          2951
+        ],
+        [
+          "transcript.partial",
+          2955
+        ],
+        [
+          "transcript.partial",
+          2959
+        ],
+        [
+          "transcript.partial",
+          2964
+        ],
+        [
+          "transcript.partial",
+          2967
+        ],
+        [
+          "transcript.partial",
+          2971
+        ],
+        [
+          "transcript.partial",
+          2975
+        ],
+        [
+          "transcript.partial",
+          3908
+        ],
+        [
+          "transcript.partial",
+          3913
+        ],
+        [
+          "transcript.partial",
+          3916
+        ],
+        [
+          "transcript.partial",
+          3921
+        ],
+        [
+          "transcript.partial",
+          3925
+        ],
+        [
+          "transcript.partial",
+          3929
+        ],
+        [
+          "transcript.partial",
+          3933
+        ],
+        [
+          "transcript.partial",
+          3937
+        ],
+        [
+          "transcript.partial",
+          3941
+        ],
+        [
+          "transcript.partial",
+          3945
+        ],
+        [
+          "vad.speech_end",
+          4532
+        ],
+        [
+          "transcript.partial",
+          4549
+        ],
+        [
+          "transcript.partial",
+          4553
+        ],
+        [
+          "transcript.partial",
+          4557
+        ],
+        [
+          "transcript.partial",
+          4562
+        ],
+        [
+          "transcript.final",
+          4637
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 105,
+      "final_after_audio_end_ms": 607,
+      "id": "agent-04",
+      "lang": "en",
+      "reference": "draft a reply to the vendor saying we will confirm on Friday",
+      "wer": 0.167
+    },
+    {
+      "text": "Send this to Priya at 9 tomorrow.",
+      "events": [
+        [
+          "session.begin",
+          27
+        ],
+        [
+          "vad.speech_start",
+          1387
+        ],
+        [
+          "transcript.partial",
+          1905
+        ],
+        [
+          "transcript.partial",
+          1907
+        ],
+        [
+          "transcript.partial",
+          1912
+        ],
+        [
+          "transcript.partial",
+          1916
+        ],
+        [
+          "transcript.partial",
+          1920
+        ],
+        [
+          "transcript.partial",
+          1923
+        ],
+        [
+          "transcript.partial",
+          2939
+        ],
+        [
+          "transcript.partial",
+          2942
+        ],
+        [
+          "transcript.partial",
+          2946
+        ],
+        [
+          "transcript.partial",
+          2950
+        ],
+        [
+          "transcript.partial",
+          2955
+        ],
+        [
+          "transcript.partial",
+          2958
+        ],
+        [
+          "transcript.partial",
+          2962
+        ],
+        [
+          "transcript.partial",
+          2966
+        ],
+        [
+          "transcript.partial",
+          2970
+        ],
+        [
+          "transcript.partial",
+          2974
+        ],
+        [
+          "vad.speech_end",
+          3483
+        ],
+        [
+          "transcript.partial",
+          3501
+        ],
+        [
+          "transcript.partial",
+          3505
+        ],
+        [
+          "transcript.partial",
+          3509
+        ],
+        [
+          "transcript.partial",
+          3513
+        ],
+        [
+          "transcript.final",
+          3577
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 94,
+      "final_after_audio_end_ms": null,
+      "id": "agent-05",
+      "lang": "en",
+      "reference": "send this to Priya at nine tomorrow",
+      "wer": 0.143
+    },
+    {
+      "text": "Explain what a circuit breaker is in software.",
+      "events": [
+        [
+          "session.begin",
+          9
+        ],
+        [
+          "vad.speech_start",
+          1629
+        ],
+        [
+          "transcript.partial",
+          2065
+        ],
+        [
+          "transcript.partial",
+          2067
+        ],
+        [
+          "transcript.partial",
+          2071
+        ],
+        [
+          "transcript.partial",
+          2076
+        ],
+        [
+          "transcript.partial",
+          2079
+        ],
+        [
+          "transcript.partial",
+          2083
+        ],
+        [
+          "transcript.partial",
+          2088
+        ],
+        [
+          "transcript.partial",
+          3101
+        ],
+        [
+          "transcript.partial",
+          3105
+        ],
+        [
+          "transcript.partial",
+          3109
+        ],
+        [
+          "transcript.partial",
+          3113
+        ],
+        [
+          "transcript.partial",
+          3116
+        ],
+        [
+          "transcript.partial",
+          3120
+        ],
+        [
+          "transcript.partial",
+          3124
+        ],
+        [
+          "transcript.partial",
+          3128
+        ],
+        [
+          "transcript.partial",
+          3132
+        ],
+        [
+          "transcript.partial",
+          3136
+        ],
+        [
+          "transcript.partial",
+          3140
+        ],
+        [
+          "transcript.partial",
+          4065
+        ],
+        [
+          "transcript.partial",
+          4068
+        ],
+        [
+          "transcript.partial",
+          4073
+        ],
+        [
+          "transcript.partial",
+          4076
+        ],
+        [
+          "transcript.partial",
+          4081
+        ],
+        [
+          "transcript.partial",
+          4085
+        ],
+        [
+          "vad.speech_end",
+          4286
+        ],
+        [
+          "transcript.partial",
+          4306
+        ],
+        [
+          "transcript.final",
+          4390
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 104,
+      "final_after_audio_end_ms": 364,
+      "id": "agent-06",
+      "lang": "en",
+      "reference": "explain what a circuit breaker is in software",
+      "wer": 0.0
+    },
+    {
+      "text": "What is 17 times 23?",
+      "events": [
+        [
+          "session.begin",
+          23
+        ],
+        [
+          "vad.speech_start",
+          824
+        ],
+        [
+          "transcript.partial",
+          1260
+        ],
+        [
+          "transcript.partial",
+          1262
+        ],
+        [
+          "transcript.partial",
+          1266
+        ],
+        [
+          "transcript.partial",
+          2294
+        ],
+        [
+          "transcript.partial",
+          2298
+        ],
+        [
+          "transcript.partial",
+          2302
+        ],
+        [
+          "transcript.partial",
+          2306
+        ],
+        [
+          "transcript.partial",
+          2310
+        ],
+        [
+          "transcript.partial",
+          2314
+        ],
+        [
+          "transcript.partial",
+          2318
+        ],
+        [
+          "transcript.partial",
+          2322
+        ],
+        [
+          "transcript.partial",
+          2326
+        ],
+        [
+          "transcript.partial",
+          2330
+        ],
+        [
+          "transcript.partial",
+          2334
+        ],
+        [
+          "vad.speech_end",
+          3241
+        ],
+        [
+          "transcript.partial",
+          3258
+        ],
+        [
+          "transcript.partial",
+          3261
+        ],
+        [
+          "transcript.partial",
+          3266
+        ],
+        [
+          "transcript.partial",
+          3271
+        ],
+        [
+          "transcript.partial",
+          3275
+        ],
+        [
+          "transcript.partial",
+          3279
+        ],
+        [
+          "transcript.partial",
+          3283
+        ],
+        [
+          "transcript.partial",
+          3286
+        ],
+        [
+          "transcript.final",
+          3359
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 118,
+      "final_after_audio_end_ms": null,
+      "id": "agent-07",
+      "lang": "en",
+      "reference": "what is seventeen times twenty three",
+      "wer": 0.5
+    },
+    {
+      "text": "Copy this file to Documents.",
+      "events": [
+        [
+          "session.begin",
+          26
+        ],
+        [
+          "vad.speech_start",
+          986
+        ],
+        [
+          "transcript.partial",
+          1441
+        ],
+        [
+          "transcript.partial",
+          1443
+        ],
+        [
+          "transcript.partial",
+          1447
+        ],
+        [
+          "transcript.partial",
+          1451
+        ],
+        [
+          "transcript.partial",
+          2458
+        ],
+        [
+          "transcript.partial",
+          2461
+        ],
+        [
+          "transcript.partial",
+          2465
+        ],
+        [
+          "transcript.partial",
+          2470
+        ],
+        [
+          "transcript.partial",
+          2476
+        ],
+        [
+          "vad.speech_end",
+          3161
+        ],
+        [
+          "transcript.partial",
+          3179
+        ],
+        [
+          "transcript.partial",
+          3183
+        ],
+        [
+          "transcript.partial",
+          3187
+        ],
+        [
+          "transcript.final",
+          3257
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 95,
+      "final_after_audio_end_ms": null,
+      "id": "tel-01",
+      "lang": "te-en",
+      "reference": "copy this file to Documents",
+      "wer": 0.0
+    },
+    {
+      "text": "Remind me at 8 AM tomorrow.",
+      "events": [
+        [
+          "session.begin",
+          21
+        ],
+        [
+          "vad.speech_start",
+          905
+        ],
+        [
+          "transcript.partial",
+          1342
+        ],
+        [
+          "transcript.partial",
+          1344
+        ],
+        [
+          "transcript.partial",
+          1348
+        ],
+        [
+          "transcript.partial",
+          2377
+        ],
+        [
+          "transcript.partial",
+          2381
+        ],
+        [
+          "transcript.partial",
+          2385
+        ],
+        [
+          "transcript.partial",
+          2389
+        ],
+        [
+          "transcript.partial",
+          2393
+        ],
+        [
+          "transcript.partial",
+          2397
+        ],
+        [
+          "transcript.partial",
+          2401
+        ],
+        [
+          "transcript.partial",
+          2405
+        ],
+        [
+          "transcript.partial",
+          2410
+        ],
+        [
+          "vad.speech_end",
+          2919
+        ],
+        [
+          "transcript.partial",
+          2937
+        ],
+        [
+          "transcript.partial",
+          2940
+        ],
+        [
+          "transcript.partial",
+          2944
+        ],
+        [
+          "transcript.partial",
+          2949
+        ],
+        [
+          "transcript.partial",
+          2953
+        ],
+        [
+          "transcript.partial",
+          2957
+        ],
+        [
+          "transcript.partial",
+          2960
+        ],
+        [
+          "transcript.partial",
+          2965
+        ],
+        [
+          "transcript.partial",
+          2969
+        ],
+        [
+          "transcript.final",
+          2985
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 66,
+      "final_after_audio_end_ms": null,
+      "id": "tel-02",
+      "lang": "te-en",
+      "reference": "remind me tomorrow morning at eight",
+      "wer": 0.667
+    },
+    {
+      "text": "Open Firefox.",
+      "events": [
+        [
+          "session.begin",
+          19
+        ],
+        [
+          "vad.speech_start",
+          905
+        ],
+        [
+          "transcript.partial",
+          1424
+        ],
+        [
+          "transcript.partial",
+          1427
+        ],
+        [
+          "transcript.partial",
+          1431
+        ],
+        [
+          "transcript.partial",
+          2375
+        ],
+        [
+          "transcript.partial",
+          2378
+        ],
+        [
+          "transcript.partial",
+          2382
+        ],
+        [
+          "transcript.partial",
+          2386
+        ],
+        [
+          "vad.speech_end",
+          2435
+        ],
+        [
+          "transcript.partial",
+          2453
+        ],
+        [
+          "transcript.final",
+          2494
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 59,
+      "final_after_audio_end_ms": null,
+      "id": "tel-03",
+      "lang": "te-en",
+      "reference": "open Firefox",
+      "wer": 0.0
+    },
+    {
+      "text": "Increase the volume a little.",
+      "events": [
+        [
+          "session.begin",
+          25
+        ],
+        [
+          "vad.speech_start",
+          985
+        ],
+        [
+          "transcript.partial",
+          1425
+        ],
+        [
+          "transcript.partial",
+          1428
+        ],
+        [
+          "transcript.partial",
+          1432
+        ],
+        [
+          "transcript.partial",
+          1436
+        ],
+        [
+          "transcript.partial",
+          1439
+        ],
+        [
+          "transcript.partial",
+          1443
+        ],
+        [
+          "vad.speech_end",
+          2435
+        ],
+        [
+          "transcript.partial",
+          2454
+        ],
+        [
+          "transcript.partial",
+          2458
+        ],
+        [
+          "transcript.partial",
+          2462
+        ],
+        [
+          "transcript.partial",
+          2468
+        ],
+        [
+          "transcript.partial",
+          2471
+        ],
+        [
+          "transcript.partial",
+          2477
+        ],
+        [
+          "transcript.partial",
+          2479
+        ],
+        [
+          "transcript.partial",
+          2483
+        ],
+        [
+          "transcript.final",
+          2490
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 54,
+      "final_after_audio_end_ms": null,
+      "id": "tel-04",
+      "lang": "te-en",
+      "reference": "increase the volume a little",
+      "wer": 0.0
+    },
+    {
+      "text": "Draft an email to Ravi.",
+      "events": [
+        [
+          "session.begin",
+          13
+        ],
+        [
+          "vad.speech_start",
+          907
+        ],
+        [
+          "transcript.partial",
+          1426
+        ],
+        [
+          "transcript.partial",
+          1429
+        ],
+        [
+          "transcript.partial",
+          1433
+        ],
+        [
+          "transcript.partial",
+          1437
+        ],
+        [
+          "transcript.partial",
+          1441
+        ],
+        [
+          "transcript.partial",
+          1445
+        ],
+        [
+          "transcript.partial",
+          1449
+        ],
+        [
+          "transcript.partial",
+          2458
+        ],
+        [
+          "transcript.partial",
+          2461
+        ],
+        [
+          "transcript.partial",
+          2465
+        ],
+        [
+          "transcript.partial",
+          2469
+        ],
+        [
+          "transcript.partial",
+          2472
+        ],
+        [
+          "transcript.partial",
+          2476
+        ],
+        [
+          "transcript.partial",
+          2480
+        ],
+        [
+          "transcript.partial",
+          2484
+        ],
+        [
+          "transcript.partial",
+          2488
+        ],
+        [
+          "transcript.partial",
+          2492
+        ],
+        [
+          "transcript.partial",
+          2496
+        ],
+        [
+          "transcript.partial",
+          2500
+        ],
+        [
+          "transcript.partial",
+          2504
+        ],
+        [
+          "transcript.partial",
+          2508
+        ],
+        [
+          "vad.speech_end",
+          2680
+        ],
+        [
+          "transcript.partial",
+          2700
+        ],
+        [
+          "transcript.partial",
+          2705
+        ],
+        [
+          "transcript.partial",
+          2708
+        ],
+        [
+          "transcript.partial",
+          2714
+        ],
+        [
+          "transcript.partial",
+          2717
+        ],
+        [
+          "transcript.partial",
+          2722
+        ],
+        [
+          "transcript.partial",
+          2726
+        ],
+        [
+          "transcript.final",
+          2742
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 61,
+      "final_after_audio_end_ms": null,
+      "id": "tel-05",
+      "lang": "te-en",
+      "reference": "draft a mail to Ravi",
+      "wer": 0.4
+    },
+    {
+      "text": null,
+      "events": [
+        [
+          "session.begin",
+          10
+        ],
+        [
+          "pong",
+          5018
+        ],
+        [
+          "pong",
+          10023
+        ],
+        [
+          "pong",
+          15030
+        ],
+        [
+          "pong",
+          20030
+        ],
+        [
+          "pong",
+          25037
+        ]
+      ],
+      "order_ok": false,
+      "final_after_speech_end_ms": null,
+      "final_after_audio_end_ms": null,
+      "id": "tel-06",
+      "lang": "te-en",
+      "reference": "what time is it now",
+      "wer": null
+    },
+    {
+      "text": "Put it on the left side.",
+      "events": [
+        [
+          "session.begin",
+          16
+        ],
+        [
+          "vad.speech_start",
+          1228
+        ],
+        [
+          "transcript.partial",
+          1666
+        ],
+        [
+          "transcript.partial",
+          1668
+        ],
+        [
+          "transcript.partial",
+          1672
+        ],
+        [
+          "transcript.partial",
+          2696
+        ],
+        [
+          "transcript.partial",
+          2699
+        ],
+        [
+          "transcript.partial",
+          2704
+        ],
+        [
+          "transcript.partial",
+          2708
+        ],
+        [
+          "vad.speech_end",
+          2758
+        ],
+        [
+          "transcript.partial",
+          2774
+        ],
+        [
+          "transcript.partial",
+          2778
+        ],
+        [
+          "transcript.partial",
+          2782
+        ],
+        [
+          "transcript.partial",
+          2786
+        ],
+        [
+          "transcript.final",
+          2827
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 69,
+      "final_after_audio_end_ms": null,
+      "id": "tel-07",
+      "lang": "te-en",
+      "reference": "put this window on the left side",
+      "wer": 0.286
+    },
+    {
+      "text": "Music pause.",
+      "events": [
+        [
+          "session.begin",
+          21
+        ],
+        [
+          "vad.speech_start",
+          1389
+        ],
+        [
+          "transcript.partial",
+          1908
+        ],
+        [
+          "vad.speech_end",
+          2272
+        ],
+        [
+          "transcript.partial",
+          2329
+        ],
+        [
+          "transcript.partial",
+          2332
+        ],
+        [
+          "transcript.final",
+          2339
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 66,
+      "final_after_audio_end_ms": null,
+      "id": "tel-08",
+      "lang": "te-en",
+      "reference": "pause the music",
+      "wer": 1.0
+    },
+    {
+      "text": "Firefox.",
+      "events": [
+        [
+          "session.begin",
+          13
+        ],
+        [
+          "vad.speech_start",
+          1393
+        ],
+        [
+          "transcript.partial",
+          1830
+        ],
+        [
+          "transcript.partial",
+          1833
+        ],
+        [
+          "transcript.partial",
+          1837
+        ],
+        [
+          "transcript.partial",
+          1841
+        ],
+        [
+          "vad.speech_end",
+          2120
+        ],
+        [
+          "transcript.partial",
+          2137
+        ],
+        [
+          "transcript.partial",
+          2142
+        ],
+        [
+          "transcript.partial",
+          2146
+        ],
+        [
+          "transcript.final",
+          2184
+        ]
+      ],
+      "order_ok": true,
+      "final_after_speech_end_ms": 64,
+      "final_after_audio_end_ms": null,
+      "id": "open-app-01",
+      "lang": "en",
+      "reference": "open Firefox",
+      "wer": 0.5
+    }
+  ]
+}
