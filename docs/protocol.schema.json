@@ -1,0 +1,94 @@
+{
+  "event": {
+    "$defs": {
+      "EventType": {
+        "enum": [
+          "state_changed",
+          "wake_detected",
+          "transcript_partial",
+          "transcript_final",
+          "token",
+          "tool_started",
+          "tool_finished",
+          "ask_user",
+          "answer",
+          "error",
+          "health",
+          "trace"
+        ],
+        "title": "EventType",
+        "type": "string"
+      }
+    },
+    "properties": {
+      "v": {
+        "default": 1,
+        "title": "V",
+        "type": "integer"
+      },
+      "seq": {
+        "default": 0,
+        "title": "Seq",
+        "type": "integer"
+      },
+      "type": {
+        "$ref": "#/$defs/EventType"
+      },
+      "turn_id": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "title": "Turn Id"
+      },
+      "data": {
+        "additionalProperties": true,
+        "title": "Data",
+        "type": "object"
+      }
+    },
+    "required": [
+      "type"
+    ],
+    "title": "Event",
+    "type": "object"
+  },
+  "command": {
+    "$defs": {
+      "CommandType": {
+        "enum": [
+          "submit_text",
+          "push_to_talk",
+          "cancel_turn"
+        ],
+        "title": "CommandType",
+        "type": "string"
+      }
+    },
+    "properties": {
+      "v": {
+        "default": 1,
+        "title": "V",
+        "type": "integer"
+      },
+      "type": {
+        "$ref": "#/$defs/CommandType"
+      },
+      "data": {
+        "additionalProperties": true,
+        "title": "Data",
+        "type": "object"
+      }
+    },
+    "required": [
+      "type"
+    ],
+    "title": "Command",
+    "type": "object"
+  }
+}

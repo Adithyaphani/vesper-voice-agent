@@ -1,0 +1,85 @@
+import asyncio, json, os, secrets, logging
+from pathlib import Path
+from typing import AsyncIterable
+from fastapi import (FastAPI, 
+                     WebSocket, 
+                     WebSocketDisconnect, 
+                     WebSocketException, 
+                     status)
+
+from vesper.bus import EventBus
+from vesper.state import StateMachine
+from vesper.supervisor import Supervisor
+from .protocol import Command, CommandType, Event, EventType, State
+from .config import Config
+
+log = logging.getLogger(__name__)
+
+def make_token(path: Path) -> str:
+    token = secrets.token_urlsafe(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(token)
+    return token
+
+def build_app(cfg: Config, bus: EventBus, state: StateMachine, supervisor: Supervisor, token: str, on_ptt) -> FastAPI:
+    app = FastAPI(title="vesper", docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/health")
+    async def health():
+        return {"ok": True, "state": state.get(), "seq": bus.last_seq}
+
+    @app.websocket("/ws")
+    async def ws(sock: WebSocket):
+        origin = sock.headers.get("origin")
+        if origin and origin not in cfg.api.allowed_origins:
+            raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
+        if not secrets.compare_digest(sock.query_params.get("token", ""), token):
+            raise WebSocketException(code=status.WS_1008_POLICY_VIOLATION)
+        await sock.accept()
+
+        since = sock.query_params.get("since")
+        queue, backlog = bus.subscribe(int(since) if since and since.isdigit() else None)
+        sender = asyncio.create_task(_send(sock, queue, backlog, state, bus))
+        try:
+            async for text in sock.iter_text():
+                _handle(Command.model_validate_json(text), state, supervisor, on_ptt)
+        except WebSocketDisconnect:
+            pass
+        except Exception:
+            log.exception("client error")             # a bad client must never hurt the daemon
+        finally:
+            sender.cancel()
+            bus.unsubscribe(queue)
+
+    return app
+
+"""
+Run it with uvicorn programmatically (so the daemon owns the event loop):
+config = uvicorn.Config(app, host=cfg.api.host, port=cfg.api.port, log_level="warning")
+server = uvicorn.Server(config)
+await server.serve()          # as one task among the daemon's tasks
+"""
+
+
+async def _send(sock: WebSocket, queue: asyncio.Queue[Event], backlog: list[Event], state: StateMachine, bus: EventBus):
+    # Always start with current state so a client can resynchronise
+    await sock.send_text(Event(type=EventType.STATE, seq=bus.last_seq,
+                               data={"state": state.get(), "reason": "snapshot", "snapshot": True}).model_dump_json())
+    for ev in backlog:
+        await sock.send_text(ev.model_dump_json())
+    while True:
+        await sock.send_text((await queue.get()).model_dump_json())
+
+def _handle(cmd: Command, state: StateMachine, supervisor: Supervisor, on_ptt) -> None:
+    if cmd.type is CommandType.SUBMIT_TEXT:
+        text = cmd.data.get("text", "")
+        if state.get() == State.AWAITING_REPLY.value:
+            supervisor.reply(text)                  # a typed line answers the pending question
+        else:
+            supervisor.start_text_turn(text)
+    elif cmd.type is CommandType.CANCEL_TURN:
+        supervisor.cancel()
+    elif cmd.type is CommandType.PUSH_TO_TALK:
+        on_ptt(cmd.data.get("action", "toggle"))    # "start", "stop" or "toggle"

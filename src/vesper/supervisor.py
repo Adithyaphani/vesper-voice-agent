@@ -1,0 +1,101 @@
+import asyncio, logging
+from typing import AsyncIterator
+from .logging import new_turn_id
+from .protocol import Event, EventType, State, error
+from .trace import Trace
+from .config import Config
+from .bus import EventBus
+from .agent.backend import AgentBackend
+from .state import StateMachine
+
+log = logging.getLogger(__name__)
+
+
+class Supervisor:
+    def __init__(
+        self, cfg: Config, bus: EventBus, state: StateMachine, backend: AgentBackend
+    ):
+        self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
+        self._task: asyncio.Task | None = None
+        self._reply: asyncio.Future[str] | None = None
+        self.turn_id: str | None = None
+
+    @property
+    def busy(self) -> bool:
+        return self._task is not None and not self._task.done()
+
+    def start_text_turn(self, text: str) -> bool:
+        """Typed input or an STT result. Returns False if a turn is already running."""
+        if self.busy:
+            return False
+        self.turn_id = new_turn_id()
+        self._task = asyncio.create_task(self._run_turn(self.turn_id, text))
+        return True
+
+    def reply(self, text: str) -> None:
+        if self._reply and not self._reply.done():
+            self._reply.set_result(text)
+
+    def cancel(self) -> None:
+        if self._task:
+            self._task.cancel()
+
+    async def _run_turn(self, turn_id: str, text: str) -> None:
+        trace = Trace(turn_id)
+        try:
+            async with asyncio.timeout(self.cfg.timeouts.turn_s) as timer:
+                self.state.set(State.THINKING, turn_id)
+                trace.mark("agent_start")
+                stream = self.backend.run(turn_id, text)
+                while True:
+                    question = await self._drain(stream, turn_id, trace)
+                    if question is None:
+                        break
+                    stream = await self._ask(turn_id, question)
+        except asyncio.CancelledError:
+            self.bus.emit(error(turn_id, "cancelled", recoverable=True))
+            raise
+        except TimeoutError:
+            self.bus.emit(error(turn_id, "turn_timeout", recoverable=True))
+        except Exception:
+            # the stack trace goes to the log, not the client,
+            # Exception is automatically fetched by the method by looking at the exec info
+            # and logged along with the message passed
+            log.exception("turn failed")
+            self.bus.emit(error(turn_id, "internal", recoverable=True))
+        finally:
+            trace.mark("turn_end")
+            self.bus.emit(
+                Event(
+                    type=EventType.TRACE, turn_id=turn_id, data={"marks": trace.marks}
+                )
+            )
+            trace.dump(str(self.cfg.state_dir / "trace.jsonl"))
+            self._reply = None
+            self.state.force_idle(turn_id)
+
+    async def _drain(
+        self, stream: AsyncIterator[Event], turn_id, trace: Trace
+    ) -> str | None:
+        """Forward events. Returns the question text if the agent paused for ask_user."""
+        question = None
+        async for ev in stream:
+            ev.turn_id = turn_id
+            if ev.type is EventType.TOKEN and "first_token" not in trace.marks:
+                trace.mark("first_token")
+            if ev.type is EventType.ASK_USER:
+                question = ev.data["question"]
+                ev.data.setdefault("timeout", self.cfg.timeouts.follow_up_s)
+            self.bus.emit(ev)
+        return question
+
+    async def _ask(self, turn_id, question):
+        """Wait for the user's reply, then resume. A timeout still resumes (v1's lession)."""
+        self.state.set(State.AWAITING_REPLY, turn_id)
+        self._reply = asyncio.get_running_loop().create_future()
+        try:
+            reply = await asyncio.wait_for(self._reply, self.cfg.timeouts.follow_up_s)
+        except TimeoutError:
+            reply = None
+        self.state.set(State.THINKING, turn_id)
+        return self.backend.resume(turn_id, reply)

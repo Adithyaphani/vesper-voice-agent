@@ -12,8 +12,9 @@ for _ in range(5):
         t0 = time.perf_counter()
         rec.read()
         durs.append((time.perf_counter() - t0) * 1000)
-    
-    rec.stop(); rec.delete()
+
+    rec.stop()
+    rec.delete()
     runs.append(durs)
     print([round(d) for d in durs])
 

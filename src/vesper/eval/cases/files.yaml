@@ -1,4 +1,4 @@
-# src/jarvis/eval/cases/files.yaml
+# src/vesper/eval/cases/files.yaml
 - id: files-copy-ambiguous-01
   category: files
   skip: until phase 2

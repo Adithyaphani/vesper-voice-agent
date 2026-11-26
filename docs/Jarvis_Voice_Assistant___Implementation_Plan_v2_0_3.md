@@ -95,11 +95,14 @@ Effort S to M. Goal: an empty but working repository, the three riskiest externa
 ```python
 import json, time
 
+
 class Trace:
     def __init__(self, turn_id):
         self.turn_id, self.t0, self.marks = turn_id, time.monotonic(), {}
+
     def mark(self, name):
         self.marks[name] = round((time.monotonic() - self.t0) * 1000)
+
     def dump(self, path="trace.jsonl"):
         with open(path, "a") as f:
             f.write(json.dumps({"turn_id": self.turn_id, **self.marks}) + "\n")
@@ -131,21 +134,23 @@ The `--jinja` flag makes the server apply the model's chat template so tool call
 import time
 from collections import deque
 import numpy as np, soundfile as sf
-from livekit.wakeword import WakeWordModel      # verify the import path and constructor
+from livekit.wakeword import WakeWordModel  # verify the import path and constructor
 
 model = WakeWordModel("models/wakeword/hey_vesper.onnx")
 audio, sr = sf.read("fixtures/hey_vesper_01.wav", dtype="int16")
 assert sr == 16000
 window, times, peak = deque(maxlen=25), [], 0.0
 for i in range(0, len(audio) - 1280 + 1, 1280):
-    window.append(audio[i:i + 1280])
+    window.append(audio[i : i + 1280])
     if len(window) < 25:
         continue
     t0 = time.perf_counter()
     scores = model.predict(np.concatenate(window))
     times.append((time.perf_counter() - t0) * 1000)
-    peak = max(peak, scores["hey_vesper"])      # verify the result key
-print(f"peak {peak:.2f}, predict p50 {np.median(times):.0f} ms, max {max(times):.0f} ms")
+    peak = max(peak, scores["hey_vesper"])  # verify the result key
+print(
+    f"peak {peak:.2f}, predict p50 {np.median(times):.0f} ms, max {max(times):.0f} ms"
+)
 ```
 
 Run it once on a quiet machine and once while llama-server is generating. Read the library's own listener code to confirm the window length before trusting the numbers.
@@ -216,18 +221,23 @@ Keep the recorder running continuously and let consumers gate on state. This kee
 import asyncio, collections, threading
 from pvrecorder import PvRecorder
 
+
 class MicThread(threading.Thread):
-    def __init__(self, loop, queue, device_index=-1, frame_length=1280, preroll_frames=13):
+    def __init__(
+        self, loop, queue, device_index=-1, frame_length=1280, preroll_frames=13
+    ):
         super().__init__(daemon=True)
         self.loop, self.queue = loop, queue
-        self.ring = collections.deque(maxlen=preroll_frames)   # about 1 s at 80 ms a frame
+        self.ring = collections.deque(
+            maxlen=preroll_frames
+        )  # about 1 s at 80 ms a frame
         self.rec = PvRecorder(frame_length=frame_length, device_index=device_index)
         self.stop_event = threading.Event()
 
     def run(self):
         self.rec.start()
         while not self.stop_event.is_set():
-            frame = self.rec.read()                 # blocks until a frame is ready
+            frame = self.rec.read()  # blocks until a frame is ready
             self.ring.append(frame)
             self.loop.call_soon_threadsafe(self._put, frame)
         self.rec.stop()
@@ -235,7 +245,7 @@ class MicThread(threading.Thread):
 
     def _put(self, frame):
         if self.queue.full():
-            self.queue.get_nowait()                 # drop the oldest; never block the mic
+            self.queue.get_nowait()  # drop the oldest; never block the mic
         self.queue.put_nowait(frame)
 ```
 
@@ -249,11 +259,17 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 
-WINDOW_FRAMES = 25                 # 25 x 80 ms = 2.0 s
-THRESHOLD, DEBOUNCE_S = 0.5, 2.0   # read from config in the real build
-SLOW_MS, FAST_MS = 65, 50          # starting guesses for switching stride; calibrate on the laptop
+WINDOW_FRAMES = 25  # 25 x 80 ms = 2.0 s
+THRESHOLD, DEBOUNCE_S = 0.5, 2.0  # read from config in the real build
+SLOW_MS, FAST_MS = (
+    65,
+    50,
+)  # starting guesses for switching stride; calibrate on the laptop
 
-predict_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wake")   # one predict at a time
+predict_pool = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="wake"
+)  # one predict at a time
+
 
 async def wake_consumer(queue, model, state, on_wake):
     loop = asyncio.get_running_loop()
@@ -261,34 +277,41 @@ async def wake_consumer(queue, model, state, on_wake):
     avg_ms, stride, tick = 40.0, 1, 0
     while True:
         frame = await queue.get()
-        if state.get() != "IDLE":              # not our turn: discard and keep the window empty
+        if state.get() != "IDLE":  # not our turn: discard and keep the window empty
             window.clear()
             continue
         window.append(np.array(frame, dtype=np.int16))
-        while not queue.empty():               # fell behind: fold in everything waiting, score only the newest window
+        while (
+            not queue.empty()
+        ):  # fell behind: fold in everything waiting, score only the newest window
             window.append(np.array(queue.get_nowait(), dtype=np.int16))
         if len(window) < WINDOW_FRAMES:
             continue
-        tick = (tick + 1) % stride             # stride 2 scores every second frame
+        tick = (tick + 1) % stride  # stride 2 scores every second frame
         if tick:
             continue
         t0 = time.monotonic()
-        scores = await loop.run_in_executor(predict_pool, model.predict, np.concatenate(window))
+        scores = await loop.run_in_executor(
+            predict_pool, model.predict, np.concatenate(window)
+        )
         ms = (time.monotonic() - t0) * 1000
-        avg_ms = 0.9 * avg_ms + 0.1 * ms       # rolling average of predict latency
+        avg_ms = 0.9 * avg_ms + 0.1 * ms  # rolling average of predict latency
         if stride == 1 and avg_ms > SLOW_MS:
             stride = 2
         elif stride == 2 and avg_ms < FAST_MS:
             stride = 1
-        if state.get() != "IDLE":              # state changed while predict ran
+        if state.get() != "IDLE":  # state changed while predict ran
             window.clear()
             continue
-        score = scores["hey_vesper"]           # verify the result key against the installed package
+        score = scores[
+            "hey_vesper"
+        ]  # verify the result key against the installed package
         now = time.monotonic()
         if score >= THRESHOLD and now - last_wake >= DEBOUNCE_S:
             last_wake = now
             window.clear()
             on_wake(score)
+
 
 def drain(queue, window=None):
     """Flush stale audio before consuming again. Call after the wake cue, after the graph
@@ -310,12 +333,14 @@ If any path reads PvRecorder directly instead of through the queue (a spike, a s
 ```python
 from pydantic import BaseModel
 
+
 class Event(BaseModel):
     v: int = 1
     seq: int
     type: str
     turn_id: str | None = None
     data: dict = {}
+
 
 # JSON schema for clients: Event.model_json_schema()
 ```
@@ -324,6 +349,7 @@ class Event(BaseModel):
 from fastapi import FastAPI, WebSocket, WebSocketException, status
 
 app = FastAPI()
+
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
@@ -364,13 +390,18 @@ from langchain.agents.middleware import HumanInTheLoopMiddleware
 from langchain_core.tools import tool
 from langchain_openai import ChatOpenAI
 
+
 @tool
 def ask_user(question: str) -> str:
     """Ask the user one short, specific question. Use only when a required detail is
     missing and cannot be reasonably inferred or defaulted."""
     raise RuntimeError("never executed: the middleware intercepts ask_user")
 
-llm = ChatOpenAI(base_url="http://127.0.0.1:8080/v1", api_key="none", model="qwen2.5-14b")
+
+llm = ChatOpenAI(
+    base_url="http://127.0.0.1:8080/v1", api_key="none", model="qwen2.5-14b"
+)
+
 
 def build_agent(tools, checkpointer):
     return create_agent(
@@ -379,24 +410,32 @@ def build_agent(tools, checkpointer):
         system_prompt=SYSTEM_PROMPT,
         middleware=[
             HumanInTheLoopMiddleware(interrupt_on={"ask_user": True}),
-            ArgValidationMiddleware(max_retries=2),   # custom unless a built-in one ships
+            ArgValidationMiddleware(
+                max_retries=2
+            ),  # custom unless a built-in one ships
         ],
-        checkpointer=checkpointer,                    # async SQLite checkpointer
+        checkpointer=checkpointer,  # async SQLite checkpointer
     )
 ```
 
 ```python
 from langgraph.types import Command
 
-ACTION_REQUESTS = "action_requests"   # the one place this key is spelled (v1's KeyError)
-TIMEOUT_NOTE = ("The user did not answer. Continue without that detail if you can; "
-                "otherwise stop and say what is missing.")
+ACTION_REQUESTS = "action_requests"  # the one place this key is spelled (v1's KeyError)
+TIMEOUT_NOTE = (
+    "The user did not answer. Continue without that detail if you can; "
+    "otherwise stop and say what is missing."
+)
+
 
 async def resume(agent, thread_id, reply):
-    decision = {"type": "reject", "message": reply if reply is not None else TIMEOUT_NOTE}
+    decision = {
+        "type": "reject",
+        "message": reply if reply is not None else TIMEOUT_NOTE,
+    }
     config = {"configurable": {"thread_id": thread_id}}
     async for chunk in agent.astream(Command(resume={"decisions": [decision]}), config):
-        yield chunk                   # the backend maps these to protocol events
+        yield chunk  # the backend maps these to protocol events
 ```
 
 Three v1 lessons are built in here. The timeout path still resumes, with an explicit instruction, so a run is never left parked on its `thread_id`. Interrupt payload keys come from one constant and are parsed into a typed model, with a unit test that fires a real interrupt. Every call is async (`astream` for first calls and resumes alike); there is no sync `invoke` anywhere in the agent package. Verify the import paths, the middleware's constructor arguments, how each decision type becomes the tool result, and the payload shapes against the installed LangChain version; v1 found these APIs shift between releases.
@@ -505,21 +544,25 @@ Effort L. Goal: basic computer control and simple reminders work by voice, offli
 from dataclasses import dataclass
 from typing import Awaitable, Callable
 
+
 @dataclass
 class Handler:
     id: str
-    risk: str                        # safe | reversible | destructive | privileged
+    risk: str  # safe | reversible | destructive | privileged
     run: Callable[..., Awaitable["Result"]]
     undo: Callable[..., Awaitable[None]] | None = None
     timeout_s: float = 5.0
     agent_visible: bool = True
 
+
 REGISTRY: dict[str, Handler] = {}
+
 
 def handler(id, risk, **kw):
     def wrap(fn):
         REGISTRY[id] = Handler(id=id, risk=risk, run=fn, **kw)
         return fn
+
     return wrap
 ```
 
@@ -547,7 +590,7 @@ def handler(id, risk, **kw):
 import json
 from vosk import Model, KaldiRecognizer
 
-phrases = build_phrases(index)   # templates x real names, plus "[unk]"
+phrases = build_phrases(index)  # templates x real names, plus "[unk]"
 rec = KaldiRecognizer(Model("models/vosk-en-in-small"), 16000, json.dumps(phrases))
 
 if rec.AcceptWaveform(pcm_bytes):
@@ -563,8 +606,12 @@ import dateparser
 
 dt = dateparser.parse(
     "tomorrow at 8 am",
-    settings={"TIMEZONE": "Asia/Kolkata", "RETURN_AS_TIMEZONE_AWARE": True,
-              "PREFER_DATES_FROM": "future", "RELATIVE_BASE": now},
+    settings={
+        "TIMEZONE": "Asia/Kolkata",
+        "RETURN_AS_TIMEZONE_AWARE": True,
+        "PREFER_DATES_FROM": "future",
+        "RELATIVE_BASE": now,
+    },
 )
 ```
 
@@ -648,13 +695,15 @@ keyring.set_password("jarvis", "google", creds.to_json())
 ```python
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
-client = MultiServerMCPClient({
-    "calendar": {
-        "transport": "streamable_http",
-        "url": "https://calendarmcp.googleapis.com/mcp/v1",
-        "headers": {"Authorization": f"Bearer {access_token}"},
-    },
-})
+client = MultiServerMCPClient(
+    {
+        "calendar": {
+            "transport": "streamable_http",
+            "url": "https://calendarmcp.googleapis.com/mcp/v1",
+            "headers": {"Authorization": f"Bearer {access_token}"},
+        },
+    }
+)
 tools = await client.get_tools()
 ```
 
@@ -662,9 +711,12 @@ Verify the adapter's current API when you install it. Then build the profiles:
 
 ```python
 PROFILES = {
-    "core":       {"handlers": agent_visible_handlers(), "mcp": []},
-    "workspace":  {"handlers": [], "mcp": ["calendar", "gmail", "drive", "people"]},
-    "background": {"handlers": read_only_handlers(), "mcp": ["calendar_read", "gmail_read", "drive_read"]},
+    "core": {"handlers": agent_visible_handlers(), "mcp": []},
+    "workspace": {"handlers": [], "mcp": ["calendar", "gmail", "drive", "people"]},
+    "background": {
+        "handlers": read_only_handlers(),
+        "mcp": ["calendar_read", "gmail_read", "drive_read"],
+    },
 }
 ```
 
@@ -674,12 +726,12 @@ The `background` profile contains no write tool, ever, including temporarily dur
 
 ```python
 async def send_email(job):
-    p = job.payload                          # to, subject, body: approved at scheduling time
+    p = job.payload  # to, subject, body: approved at scheduling time
     if payload_hash(p) != job.approval["payload_hash"]:
         raise Refuse("payload changed after approval")
     if p["to"] not in ALLOWLIST:
         raise Refuse("recipient not allowed")
-    claim = outbox.claim(job.idempotency_key)   # insert-or-ignore; returns prior state
+    claim = outbox.claim(job.idempotency_key)  # insert-or-ignore; returns prior state
     if claim.already_sent:
         return
     msg_id = gmail.send(p, message_id=f"<{job.id}@jarvis.local>")
@@ -707,8 +759,9 @@ from google.adk.models.lite_llm import LiteLlm
 
 agent = LlmAgent(
     name="core",
-    model=LiteLlm(model="openai/qwen2.5-14b",
-                  api_base="http://127.0.0.1:8080/v1", api_key="none"),
+    model=LiteLlm(
+        model="openai/qwen2.5-14b", api_base="http://127.0.0.1:8080/v1", api_key="none"
+    ),
     instruction="You are a voice assistant. Use tools when needed.",
     tools=[ask_user_tool, *agent_visible_tools],
 )

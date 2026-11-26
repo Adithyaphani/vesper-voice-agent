@@ -30,8 +30,13 @@ for p in phrases:
         if choice != "s":
             rel = f"audio/{args.speaker}/{args.distance}cm-{args.noise}/{p['id']}.wav"
             save(Path("fixtures") / rel, audio)
-            row = {**p, "file": rel, "speaker": args.speaker,
-                   "distance_cm": args.distance, "noise": args.noise}
+            row = {
+                **p,
+                "file": rel,
+                "speaker": args.speaker,
+                "distance_cm": args.distance,
+                "noise": args.noise,
+            }
             with manifest.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
         break

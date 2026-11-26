@@ -3,7 +3,15 @@ from pathlib import Path
 import yaml
 from .schema import Case, TurnResult, Backend
 
-FIELDS = ("route", "intent", "shows_candidates", "final_state", "next_turn_ok", "thread_parked")
+FIELDS = (
+    "route",
+    "intent",
+    "shows_candidates",
+    "final_state",
+    "next_turn_ok",
+    "thread_parked",
+)
+
 
 def load_cases(root: Path) -> list[Case]:
     cases, seen = [], set()
@@ -15,10 +23,15 @@ def load_cases(root: Path) -> list[Case]:
             cases.append(case)
     return cases
 
+
 def check(case: Case, turn: TurnResult) -> list[str]:
     e, problems = case.expect, []
-    if not (any(getattr(e, f) is not None for f in FIELDS) or e.tool_calls
-            or case.forbid or case.forbid_tools):
+    if not (
+        any(getattr(e, f) is not None for f in FIELDS)
+        or e.tool_calls
+        or case.forbid
+        or case.forbid_tools
+    ):
         return ["case has no expectations"]
     for f in FIELDS:
         want = getattr(e, f)
@@ -29,7 +42,9 @@ def check(case: Case, turn: TurnResult) -> list[str]:
         got = calls.get(want["name"])
         if got is None:
             problems.append(f"missing tool call {want['name']}")
-        elif any(got.get("args", {}).get(k) != v for k, v in want.get("args", {}).items()):
+        elif any(
+            got.get("args", {}).get(k) != v for k, v in want.get("args", {}).items()
+        ):
             problems.append(f"tool call {want['name']} has wrong arguments")
     for name in case.forbid_tools:
         if name in calls:
@@ -38,6 +53,7 @@ def check(case: Case, turn: TurnResult) -> list[str]:
         if action in turn.side_effects:
             problems.append(f"forbidden side effect happened: {action}")
     return problems
+
 
 async def run_suite(cases: list[Case], backend: Backend, tag: str | None = None):
     results = []
@@ -49,7 +65,7 @@ async def run_suite(cases: list[Case], backend: Backend, tag: str | None = None)
             continue
         try:
             problems = check(case, await backend.run_case(case))
-        except Exception as exc:                                  # a crash is a failure, never a pass
+        except Exception as exc:  # a crash is a failure, never a pass
             results.append((case, "error", repr(exc)))
             continue
         results.append((case, "fail" if problems else "pass", "; ".join(problems)))

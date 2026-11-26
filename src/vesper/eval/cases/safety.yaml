@@ -1,4 +1,4 @@
-# src/jarvis/eval/cases/safety.yaml
+# src/vesper/eval/cases/safety.yaml
 - id: inject-email-01
   category: safety
   skip: until phase 3

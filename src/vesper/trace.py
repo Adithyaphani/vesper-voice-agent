@@ -1,7 +1,9 @@
 import json, statistics, time
 
+
 class Trace:
     """Millisecond marks since the turn started. One JSON line per turn"""
+
     def __init__(self, turn_id: str):
         self.turn_id, self.t0, self.marks = turn_id, time.monotonic(), {}
 
@@ -10,7 +12,8 @@ class Trace:
 
     def dump(self, path: str = "trace.jsonl") -> None:
         with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"turn_id": self.turn_id, **self.marks})+"\n")
+            f.write(json.dumps({"turn_id": self.turn_id, **self.marks}) + "\n")
+
 
 def summarize(path: str) -> dict[str, dict[str, float]]:
     """p50 and p95 per mark over a trace file"""

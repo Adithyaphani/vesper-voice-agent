@@ -1,4 +1,4 @@
-# src/jarvis/eval/cases/hitl.yaml
+# src/vesper/eval/cases/hitl.yaml
 - id: hitl-ask-when-missing-01
   category: hitl
   tags: [smoke]

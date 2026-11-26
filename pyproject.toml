@@ -8,11 +8,17 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "aiosqlite>=0.22.1",
     "asyncio>=4.0.0",
+    "fastapi[standard]>=0.163.0",
     "httpx>=0.28.1",
     "jiwer>=4.0.0",
     "jsonschema>=4.26.0",
     "keyring>=25.7.0",
+    "langchain>=1.5.0",
+    "langchain-openai>=1.8.0",
+    "langgraph>=1.2.22",
+    "langgraph-checkpoint-sqlite>=3.1.3",
     "livekit-wakeword<2.0.0",
     "numpy>=2.5.4",
     "pvrecorder>=1.2.7",
@@ -20,10 +26,14 @@ dependencies = [
     "pyyaml>=6.0.3",
     "sarvamai>=0.1.43",
     "soundfile>=0.14.0",
+    "textual>=8.2.8",
+    "uvicorn[standard]>=0.54.0",
+    "websockets>=17.4",
 ]
 
 [project.scripts]
 vesper = "vesper:main"
+vesperctl = "vesper.clients.ctl:main"
 
 [build-system]
 requires = ["uv_build>=0.13.7,<0.14.0"]
@@ -31,9 +41,19 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "anyio>=4.16.0",
     "livekit-wakeword[eval,export,train]<=0.3.0",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.4.1.post1",
+    "pytest-tornasync>=0.6.0.post2",
+    "pytest-trio>=0.8.0",
+    "pytest-twisted>=1.14.3",
     "ruff>=0.17.4",
 ]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
