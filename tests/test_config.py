@@ -1,5 +1,6 @@
 import pytest
 from pydantic import ValidationError
+
 from vesper.config import load_config
 
 

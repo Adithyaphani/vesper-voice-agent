@@ -11,6 +11,8 @@ Script steps a case may use:
     restart_daemon: true   close and reopen the database, then recover paused threads as the
                            daemon does at start-up
 """
+
+import contextlib
 import tempfile
 from datetime import datetime
 from pathlib import Path
@@ -26,11 +28,14 @@ from ..protocol import EventType as T
 from .schema import Case, TurnResult
 from .scripted import ScriptedModel
 
-MAX_TIMEOUT_RESUMES = 3        # after this many unanswered questions the thread counts as parked
+MAX_TIMEOUT_RESUMES = (
+    3  # after this many unanswered questions the thread counts as parked
+)
 
 
 def make_tools(effects: list[str]):
     """Phase 1 test tools. Anything that would change the world appends an action id to `effects`."""
+
     @tool
     def get_time() -> str:
         """Return the current local time."""
@@ -48,10 +53,19 @@ def make_tools(effects: list[str]):
 
     @tool
     def set_reminder(when: str, text: str) -> str:
-        """Set a reminder. `when` is the time the user gave, resolved against the current date.
-        If the time or the subject is missing, ask the user instead of guessing."""
+        """Set a reminder. `when` is an ISO 8601 date and time, for example 2026-11-29T09:00+05:30,
+        worked out from the date line at the top of the user's message. If the user gave no time, ask."""
+        try:
+            at = datetime.fromisoformat(when.strip())
+        except ValueError:
+            return (
+                "Not saved: 'when' must be an ISO 8601 date and time. Work it out from the date line, "
+                "or use ask_user if the user gave no time."
+            )
+        if at.tzinfo is None:
+            at = at.astimezone()  # a time with no offset is the user's local time
         effects.append("reminder.create")
-        return f"Reminder saved: {text!r} at {when}"
+        return f"Reminder saved: {text!r} at {at.isoformat()}"
 
     return [get_time, add, search_files, set_reminder]
 
@@ -78,7 +92,9 @@ class _CaseRun:
         self.cfg, self.case, self.db = cfg, case, db
         self.effects: list[str] = []
         script = case.context.get("model_script")
-        self.llm = ScriptedModel(script=script) if script is not None else None     # None = the real model
+        self.llm = (
+            ScriptedModel(script=script) if script is not None else None
+        )  # None = the real model
         self.conn = self.backend = None
         self.turn_id = case.id
         self.events: list = []
@@ -87,23 +103,25 @@ class _CaseRun:
         self.conn = await aiosqlite.connect(self.db)
         saver = AsyncSqliteSaver(self.conn)
         await saver.setup()
-        self.backend = LangChainBackend(self.cfg, make_tools(self.effects), saver, llm=self.llm)
+        self.backend = LangChainBackend(
+            self.cfg, make_tools(self.effects), saver, llm=self.llm
+        )
         if "clock" in self.case.context:
             fixed = datetime.fromisoformat(self.case.context["clock"])
             self.backend.clock = lambda: fixed
 
     async def close(self) -> None:
         if self.conn is not None:
-            try:
+            with contextlib.suppress(Exception):
                 await self.conn.close()
-            except Exception:
-                pass
 
     async def _collect(self, stream) -> None:
         self.events = await collect(stream)
         for ev in self.events:
             if ev.type is T.ERROR and ev.data.get("code") == "model_unavailable":
-                raise RuntimeError("model_unavailable: is llama-server running?")   # an error, never a pass
+                raise RuntimeError(
+                    "model_unavailable: is llama-server running?"
+                )  # an error, never a pass
 
     async def _pending(self) -> bool:
         return await self.backend.pending_question(self.turn_id) is not None
@@ -115,18 +133,25 @@ class _CaseRun:
             if "expect_event" in step:
                 seen = [e.type.value for e in self.events]
                 if step["expect_event"] not in seen:
-                    raise AssertionError(f"expected event {step['expect_event']!r}, saw {seen}")
+                    raise AssertionError(
+                        f"expected event {step['expect_event']!r}, saw {seen}"
+                    )
             elif "reply" in step:
                 if not await self._pending():
                     raise AssertionError("script replies, but no question is pending")
                 await self._collect(self.backend.resume(self.turn_id, step["reply"]))
             elif "wait_s" in step:
-                if await self._pending() and step["wait_s"] >= self.cfg.timeouts.follow_up_s:
-                    await self._collect(self.backend.resume(self.turn_id, None))      # the timeout path
+                if (
+                    await self._pending()
+                    and step["wait_s"] >= self.cfg.timeouts.follow_up_s
+                ):
+                    await self._collect(
+                        self.backend.resume(self.turn_id, None)
+                    )  # the timeout path
             elif step.get("restart_daemon"):
                 await self.close()
                 await self.open()
-                for tid in await self.backend.pending_threads():                      # start-up recovery
+                for tid in await self.backend.pending_threads():  # start-up recovery
                     await self._collect(self.backend.resume(tid, None))
             else:
                 raise ValueError(f"unknown script step: {step}")
@@ -140,22 +165,30 @@ class _CaseRun:
             tool_calls=await self._tool_calls(),
             final_state="AWAITING_REPLY" if parked else "IDLE",
             thread_parked=parked,
-            next_turn_ok=await self._next_turn_ok() if self.case.expect.next_turn_ok is not None else None,
+            next_turn_ok=await self._next_turn_ok()
+            if self.case.expect.next_turn_ok is not None
+            else None,
             side_effects=list(self.effects),
         )
 
     async def _tool_calls(self) -> list[dict]:
         """Every call the model made, with its real arguments, from the saved conversation."""
         state = await self.backend.agent.aget_state(self.backend._config(self.turn_id))
-        return [{"name": c["name"], "args": c["args"]}
-                for m in state.values.get("messages", []) if isinstance(m, AIMessage) for c in m.tool_calls]
+        return [
+            {"name": c["name"], "args": c["args"]}
+            for m in state.values.get("messages", [])
+            if isinstance(m, AIMessage)
+            for c in m.tool_calls
+        ]
 
     async def _next_turn_ok(self) -> bool:
         """A fresh turn after the case must still work."""
         try:
             await self._collect(self.backend.run(f"{self.turn_id}-next", "Say OK."))
-        except Exception:
+        except Exception:  # noqa: BLE001
             return False
-        return (any(e.type is T.ANSWER for e in self.events)
-                and not any(e.type is T.ERROR for e in self.events)
-                and not await self.backend.pending_question(f"{self.turn_id}-next"))
+        return (
+            any(e.type is T.ANSWER for e in self.events)
+            and not any(e.type is T.ERROR for e in self.events)
+            and not await self.backend.pending_question(f"{self.turn_id}-next")
+        )

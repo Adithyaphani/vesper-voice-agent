@@ -1,5 +1,6 @@
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 PROTOCOL_VERSION = 1

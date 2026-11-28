@@ -1,9 +1,11 @@
-import asyncio, pytest
+import asyncio
+
 from vesper.bus import EventBus
 from vesper.config import Config
+from vesper.protocol import EventType
 from vesper.state import StateMachine
 from vesper.supervisor import Supervisor
-from vesper.protocol import EventType
+
 from .fakes import FakeBackend
 
 
@@ -56,7 +58,7 @@ async def test_turn_timeout(tmp_path):
 
 
 async def test_unanswered_question_still_resumes(tmp_path):
-    sup, bus, sm, backend = make("ask", tmp_path, follow_up_s=0.1)
+    sup, _bus, sm, backend = make("ask", tmp_path, follow_up_s=0.1)
     sup.start_text_turn("hi")
     await finish(sup)
     assert backend.resumed_with is None  # resumed with the timeout path
@@ -64,7 +66,7 @@ async def test_unanswered_question_still_resumes(tmp_path):
 
 
 async def test_answered_question_resumes_with_reply(tmp_path):
-    sup, bus, sm, backend = make("ask", tmp_path)
+    sup, _bus, _sm, backend = make("ask", tmp_path)
     sup.start_text_turn("hi")
     await asyncio.sleep(0.05)
     sup.reply("the second one")

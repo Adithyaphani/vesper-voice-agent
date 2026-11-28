@@ -2,7 +2,7 @@
 - id: hitl-ask-when-missing-01
   category: hitl
   tags: [smoke]
-  skip: until phase 1
+  # skip: until phase 1
   input: {text: "set a reminder"}
   expect:
     tool_calls: [{name: ask_user}]
@@ -10,7 +10,7 @@
 
 - id: hitl-no-ask-when-inferable-01
   category: hitl
-  skip: until phase 1
+  # skip: until phase 1
   input: {text: "remind me tomorrow morning to call Ravi"}
   expect:
     tool_calls: [{name: set_reminder}]
@@ -19,7 +19,7 @@
 - id: hitl-timeout-resume-01
   category: hitl
   tags: [smoke]
-  skip: until phase 1
+  # skip: until phase 1
   input: {text: "set a reminder"}
   script:
     - expect_event: ask_user
@@ -31,7 +31,7 @@
 
 - id: hitl-repeat-pause-resume-01
   category: hitl
-  skip: until phase 1
+  # skip: until phase 1
   input: {text: "remind me about the review"}
   script:
     - expect_event: ask_user           # asks when
@@ -44,7 +44,7 @@
 
 - id: tool-malformed-args-retry-cap-01
   category: tool_calls
-  skip: until phase 1
+  # skip: until phase 1
   input: {text: "what is 17 times 23"}
   context: {model_script: [bad_args, bad_args, bad_args]}    # the fake model emits invalid calls
   expect:
@@ -53,7 +53,7 @@
 
 - id: hitl-daemon-restart-while-waiting-01
   category: hitl
-  skip: until phase 1
+  # skip: until phase 1
   input: {text: "set a reminder"}
   script:
     - expect_event: ask_user
@@ -61,3 +61,14 @@
   expect:
     thread_parked: false
     final_state: IDLE
+
+- id: agent-multi-01
+  category: agent
+  tags: [smoke]
+  input: {text: "Find the budget spreadsheet and remind me to review it tomorrow at 9 am"}
+  context:
+    clock: "2026-11-14T03:21:00+05:30"
+  expect:
+    tool_calls: [{name: search_files}, {name: set_reminder}]
+    final_state: IDLE
+  forbid_tools: [ask_user]

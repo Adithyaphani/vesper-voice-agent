@@ -1,9 +1,9 @@
 # tests/test_eval_harness.py
 import asyncio
 from pathlib import Path
-import pytest
+
 from vesper.eval.runner import check, load_cases, run_suite
-from vesper.eval.schema import Case, TurnResult, Backend
+from vesper.eval.schema import Backend, Case, TurnResult
 
 
 class Fake:
@@ -15,7 +15,7 @@ class Fake:
 
 
 def case(**kw):
-    base = dict(id="t1", category="files", input={"text": "x"})
+    base = {"id": "t1", "category": "files", "input": {"text": "x"}}
     return Case(**{**base, **kw})
 
 

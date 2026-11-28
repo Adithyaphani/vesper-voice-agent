@@ -7,8 +7,10 @@ from vesper.config import Config
 from vesper.stt.breaker import CircuitBreaker
 from vesper.stt.sarvam import SarvamStt
 
+
 class FakeWs:
     """Stands in for the Sarvam connection. `script` is a list of (delay_s, event, text)."""
+
     def __init__(self, script, fail_on_send=False):
         self.script, self.fail_on_send = script, fail_on_send
         self.sent, self.pings, self.closed = [], 0, False
@@ -18,7 +20,6 @@ class FakeWs:
 
     async def __aexit__(self, *exc):
         self.closed = True
-
 
     async def send_realtime_audio_input(self, msg):
         if self.fail_on_send:
@@ -35,11 +36,12 @@ class FakeWs:
         for delay, event, text in self.script:
             await asyncio.sleep(delay)
             yield SimpleNamespace(event=event, text=text)
-        await asyncio.sleep(3600)       # Connection stays open, nothing more arrives
+        await asyncio.sleep(3600)  # Connection stays open, nothing more arrives
 
 
 class FakeSarvamStt(SarvamStt):
     """The real SarvamStt logic with the network swapped for a FakeWs."""
+
     def __init__(self, cfg, ws, breaker=None):
         self.cfg, self._ws = cfg, ws
         self.breaker = breaker or CircuitBreaker(failures=3, cool_off_s=60)
@@ -64,20 +66,26 @@ def frames(n=3):
 async def run(stt, q=None):
     partials = []
     result = await stt.transcribe(q or frames(), partials.append)
-    await asyncio.sleep(0)                          # let cancelled tasks finish
+    await asyncio.sleep(0)  # let cancelled tasks finish
     leftover = asyncio.all_tasks() - {asyncio.current_task()}
     assert not leftover, f"leaked tasks: {leftover}"
     return result, partials
 
 
 async def test_normal_final():
-    ws = FakeWs([(0.0, "session.begin", None), (0.02, "vad.speech_start", None),
-                 (0.02, "transcript.partial", "open"), (0.02, "transcript.final", "open firefox")])
+    ws = FakeWs(
+        [
+            (0.0, "session.begin", None),
+            (0.02, "vad.speech_start", None),
+            (0.02, "transcript.partial", "open"),
+            (0.02, "transcript.final", "open firefox"),
+        ]
+    )
     stt = FakeSarvamStt(cfg(), ws)
     result, partials = await run(stt)
     assert (result.text, result.reason) == ("open firefox", "final")
     assert partials == ["open"]
-    assert len(ws.sent) == 3                        # the three queued frames were sent
+    assert len(ws.sent) == 3  # the three queued frames were sent
     assert ws.closed
     assert stt.breaker._count == 0
 
@@ -97,7 +105,9 @@ async def test_hard_cap():
 async def test_send_failure_is_an_error_and_counts_toward_the_breaker():
     ws = FakeWs([(0.0, "session.begin", None)], fail_on_send=True)
     stt = FakeSarvamStt(cfg(no_speech_s=1.0), ws)
-    result, _ = await asyncio.wait_for(run(stt), 0.8)          # must not sit out the 1 s no-speech wait
+    result, _ = await asyncio.wait_for(
+        run(stt), 0.8
+    )  # must not sit out the 1 s no-speech wait
     assert (result.text, result.reason) == (None, "error")
     assert stt.breaker._count == 1
 
@@ -107,6 +117,7 @@ async def test_receiver_failure_is_an_error():
         async def _events(self):
             yield SimpleNamespace(event="session.begin", text=None)
             raise ConnectionError("1008 inactivity timeout")
+
     stt = FakeSarvamStt(cfg(), Boom([]))
     result, _ = await run(stt)
     assert (result.text, result.reason) == (None, "error")
@@ -114,10 +125,12 @@ async def test_receiver_failure_is_an_error():
 
 
 async def test_open_breaker_skips_the_connection():
-    stt = FakeSarvamStt(cfg(), FakeWs([]), breaker=CircuitBreaker(failures=1, cool_off_s=60))
+    stt = FakeSarvamStt(
+        cfg(), FakeWs([]), breaker=CircuitBreaker(failures=1, cool_off_s=60)
+    )
     stt.breaker.record_failure()
     result, _ = await run(stt)
-    assert result.reason == "error" and not stt._ws.closed     # never connected
+    assert result.reason == "error" and not stt._ws.closed  # never connected
 
 
 async def test_cancel_leaves_no_tasks():

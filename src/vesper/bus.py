@@ -1,4 +1,6 @@
-import asyncio, collections
+import asyncio
+import collections
+
 from .protocol import Event
 
 

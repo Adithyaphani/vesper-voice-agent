@@ -13,3 +13,5 @@ models/
 *.onnx
 others/
 .pytest_cache/
+
+test_output/

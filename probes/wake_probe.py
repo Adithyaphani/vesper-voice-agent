@@ -1,11 +1,14 @@
 # probes/wake_probe.py
-from ast import mod
-import argparse, json, statistics, time
+import argparse
+import json
+import statistics
+import time
 from collections import deque
 from pathlib import Path
-import numpy as np, soundfile as sf
+
+import numpy as np
+import soundfile as sf
 from livekit.wakeword import WakeWordModel  # verify the import path and constructor
-import logging
 
 WINDOW, FRAME, KEY = 25, 1280, "hey_vesper"  # verify the result key
 

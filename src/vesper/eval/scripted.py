@@ -6,6 +6,7 @@ Each model call hands out the next token of the script:
     bad_args                  call `add` with arguments of the wrong type
     say:<text>                a plain reply (anything else is treated as `say:`)
 When the script runs out it replies "ok", so a case always ends."""
+
 import json
 
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -14,7 +15,10 @@ from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResu
 
 
 def _call(name: str, args: dict, n: int) -> AIMessage:
-    return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": f"s{n}", "type": "tool_call"}])
+    return AIMessage(
+        content="",
+        tool_calls=[{"name": name, "args": args, "id": f"s{n}", "type": "tool_call"}],
+    )
 
 
 def parse(token: str, n: int) -> AIMessage:
@@ -25,11 +29,14 @@ def parse(token: str, n: int) -> AIMessage:
     if token.startswith("tool:"):
         _, name, args = token.split(":", 2)
         return _call(name, json.loads(args or "{}"), n)
-    return AIMessage(content=token[4:] if token.startswith("say:") else token)
+    return AIMessage(content=token.removeprefix("say:"))
+
+
+from pydantic import Field
 
 
 class ScriptedModel(BaseChatModel):
-    script: list = []
+    script: list = Field(default_factory=list)
     calls: int = 0
 
     @property
@@ -42,7 +49,11 @@ class ScriptedModel(BaseChatModel):
     def _next(self) -> AIMessage:
         n = self.calls
         self.calls += 1
-        return parse(str(self.script[n]), n) if n < len(self.script) else AIMessage(content="ok")
+        return (
+            parse(str(self.script[n]), n)
+            if n < len(self.script)
+            else AIMessage(content="ok")
+        )
 
     def _generate(self, messages, stop=None, run_manager=None, **kw):
         return ChatResult(generations=[ChatGeneration(message=self._next())])
@@ -53,8 +64,17 @@ class ScriptedModel(BaseChatModel):
     async def _astream(self, messages, stop=None, run_manager=None, **kw):
         msg = self._next()
         if msg.tool_calls:
-            chunks = [{"name": c["name"], "args": json.dumps(c["args"]), "id": c["id"], "index": i}
-                      for i, c in enumerate(msg.tool_calls)]
-            yield ChatGenerationChunk(message=AIMessageChunk(content="", tool_call_chunks=chunks))
+            chunks = [
+                {
+                    "name": c["name"],
+                    "args": json.dumps(c["args"]),
+                    "id": c["id"],
+                    "index": i,
+                }
+                for i, c in enumerate(msg.tool_calls)
+            ]
+            yield ChatGenerationChunk(
+                message=AIMessageChunk(content="", tool_call_chunks=chunks)
+            )
         else:
             yield ChatGenerationChunk(message=AIMessageChunk(content=msg.content))

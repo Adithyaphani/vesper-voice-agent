@@ -1,6 +1,8 @@
-import json, logging
+import json
+import logging
+
+from vesper.logging import new_turn_id, setup_logging
 from vesper.trace import Trace, summarize
-from vesper.logging import setup_logging, new_turn_id
 
 
 def test_trace_marks_increase_and_summarize(tmp_path):

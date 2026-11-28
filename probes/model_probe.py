@@ -1,9 +1,13 @@
-from math import log
-import argparse, asyncio, json, statistics, time
-import logging
+import argparse
+import asyncio
+import json
+import statistics
+import time
 from pathlib import Path
-from numpy import require
-import httpx, jsonschema, yaml
+
+import httpx
+import jsonschema
+import yaml
 
 SYSTEM = (
     "You are a voice assistant. Use tools when needed. If a required detail is "

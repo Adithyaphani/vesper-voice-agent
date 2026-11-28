@@ -1,7 +1,9 @@
 import time
 
+
 class CircuitBreaker:
     """Cloased until `failures` in a row; then ope for `cool_off_s`, then one trial."""
+
     def __init__(self, failures=3, cool_off_s=60.0):
         self.failures, self.cool_off_s = failures, cool_off_s
         self._count, self._opened_at = 0, None
@@ -9,9 +11,7 @@ class CircuitBreaker:
     def allow(self) -> bool:
         if self._opened_at is None:
             return True
-        if time.monotonic() - self._opened_at >= self.cool_off_s:
-            return True             # Half-Open: allow one trial
-        return False
+        return time.monotonic() - self._opened_at >= self.cool_off_s
 
     def record_failure(self):
         self._count += 1

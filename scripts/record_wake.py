@@ -1,6 +1,8 @@
 # scripts/record_wake.py
-import argparse, time
+import argparse
+import time
 from pathlib import Path
+
 from audio_io import record, save
 
 ap = argparse.ArgumentParser()

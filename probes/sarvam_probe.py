@@ -1,13 +1,20 @@
-import argparse, asyncio, base64, json, re, statistics, time
+import argparse
+import asyncio
+import base64
+import json
+import re
+import statistics
+import time
 from pathlib import Path
-import jiwer, soundfile as sf
+
+import jiwer
+import soundfile as sf
 from sarvamai import AsyncSarvamAI
 from sarvamai.types import (
     RealtimeAudioInput,
     RealtimePing,
-    RealtimeTranscriptFinal,
-    RealtimeError,
 )
+
 from vesper.secrets import get_secret
 
 FRAME, SAMPLE_RATE = 1280, 16000.0
@@ -66,7 +73,7 @@ async def transcribe(client: AsyncSarvamAI, wav):
         recv = asyncio.create_task(receiver())
         try:
             text = await asyncio.wait_for(recv, timeout=30)
-        except asyncio.TimeoutError:
+        except TimeoutError:
             text = None
         finally:
             for t in [*tasks, recv]:
@@ -112,9 +119,9 @@ async def idle_test(client: AsyncSarvamAI, ping_every, limit_s=150):
         try:
             await asyncio.wait_for(consume(), timeout=limit_s)
             ended = "stream ended"
-        except asyncio.TimeoutError:
+        except TimeoutError:
             ended = f"still open after {limit_s} s"
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001
             ended = repr(e)
         finally:
             ptask.cancel()

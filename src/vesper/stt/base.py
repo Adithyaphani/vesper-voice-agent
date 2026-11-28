@@ -1,11 +1,18 @@
+import asyncio
 from dataclasses import dataclass
 from typing import Protocol
-import asyncio
+
 
 @dataclass
 class SttResult:
-    text: str | None    # None means nothing usable was heard
-    reason: str         # "final" | "no_speech" | "hard_cap" | "error" | "cancelled"
+    text: str | None  # None means nothing usable was heard
+    reason: str  # "final" | "no_speech" | "hard_cap" | "error" | "cancelled"
+
 
 class Stt(Protocol):
-    async def transcribe(self, frames: asyncio.Queue[bytes], on_partial, preroll: list[bytes] | None = None) -> SttResult: ...
+    async def transcribe(
+        self,
+        frames: asyncio.Queue[bytes],
+        on_partial,
+        preroll: list[bytes] | None = None,
+    ) -> SttResult: ...

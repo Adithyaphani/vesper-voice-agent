@@ -1,4 +1,6 @@
-from typing import AsyncIterator, Protocol
+from collections.abc import AsyncIterator
+from typing import Protocol
+
 from ..protocol import Event
 
 

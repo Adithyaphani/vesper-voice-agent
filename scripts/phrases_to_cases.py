@@ -1,6 +1,7 @@
 # scripts/phrases_to_cases.py
-import yaml
 from pathlib import Path
+
+import yaml
 
 phrases = yaml.safe_load(Path("fixtures/phrases.yaml").read_text(encoding="utf-8"))
 cases = [

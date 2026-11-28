@@ -1,6 +1,7 @@
 import asyncio
-from vesper.protocol import Event, EventType
 from typing import Literal
+
+from vesper.protocol import Event, EventType
 
 
 class FakeBackend:

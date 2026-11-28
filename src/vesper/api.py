@@ -1,19 +1,20 @@
-import asyncio, json, os, secrets, logging
+import asyncio
+import logging
+import os
+import secrets
 from pathlib import Path
-from typing import AsyncIterable
-from fastapi import (FastAPI, 
-                     WebSocket, 
-                     WebSocketDisconnect, 
-                     WebSocketException, 
-                     status)
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, WebSocketException, status
 
 from vesper.bus import EventBus
 from vesper.state import StateMachine
 from vesper.supervisor import Supervisor
-from .protocol import Command, CommandType, Event, EventType, State
+
 from .config import Config
+from .protocol import Command, CommandType, Event, EventType, State
 
 log = logging.getLogger(__name__)
+
 
 def make_token(path: Path) -> str:
     token = secrets.token_urlsafe(32)
@@ -23,7 +24,15 @@ def make_token(path: Path) -> str:
         f.write(token)
     return token
 
-def build_app(cfg: Config, bus: EventBus, state: StateMachine, supervisor: Supervisor, token: str, on_ptt) -> FastAPI:
+
+def build_app(
+    cfg: Config,
+    bus: EventBus,
+    state: StateMachine,
+    supervisor: Supervisor,
+    token: str,
+    on_ptt,
+) -> FastAPI:
     app = FastAPI(title="vesper", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")
@@ -40,7 +49,9 @@ def build_app(cfg: Config, bus: EventBus, state: StateMachine, supervisor: Super
         await sock.accept()
 
         since = sock.query_params.get("since")
-        queue, backlog = bus.subscribe(int(since) if since and since.isdigit() else None)
+        queue, backlog = bus.subscribe(
+            int(since) if since and since.isdigit() else None
+        )
         sender = asyncio.create_task(_send(sock, queue, backlog, state, bus))
         try:
             async for text in sock.iter_text():
@@ -48,12 +59,13 @@ def build_app(cfg: Config, bus: EventBus, state: StateMachine, supervisor: Super
         except WebSocketDisconnect:
             pass
         except Exception:
-            log.exception("client error")             # a bad client must never hurt the daemon
+            log.exception("client error")  # a bad client must never hurt the daemon
         finally:
             sender.cancel()
             bus.unsubscribe(queue)
 
     return app
+
 
 """
 Run it with uvicorn programmatically (so the daemon owns the event loop):
@@ -63,23 +75,35 @@ await server.serve()          # as one task among the daemon's tasks
 """
 
 
-async def _send(sock: WebSocket, queue: asyncio.Queue[Event], backlog: list[Event], state: StateMachine, bus: EventBus):
+async def _send(
+    sock: WebSocket,
+    queue: asyncio.Queue[Event],
+    backlog: list[Event],
+    state: StateMachine,
+    bus: EventBus,
+):
     # Always start with current state so a client can resynchronise
-    await sock.send_text(Event(type=EventType.STATE, seq=bus.last_seq,
-                               data={"state": state.get(), "reason": "snapshot", "snapshot": True}).model_dump_json())
+    await sock.send_text(
+        Event(
+            type=EventType.STATE,
+            seq=bus.last_seq,
+            data={"state": state.get(), "reason": "snapshot", "snapshot": True},
+        ).model_dump_json()
+    )
     for ev in backlog:
         await sock.send_text(ev.model_dump_json())
     while True:
         await sock.send_text((await queue.get()).model_dump_json())
 
+
 def _handle(cmd: Command, state: StateMachine, supervisor: Supervisor, on_ptt) -> None:
     if cmd.type is CommandType.SUBMIT_TEXT:
         text = cmd.data.get("text", "")
         if state.get() == State.AWAITING_REPLY.value:
-            supervisor.reply(text)                  # a typed line answers the pending question
+            supervisor.reply(text)  # a typed line answers the pending question
         else:
             supervisor.start_text_turn(text)
     elif cmd.type is CommandType.CANCEL_TURN:
         supervisor.cancel()
     elif cmd.type is CommandType.PUSH_TO_TALK:
-        on_ptt(cmd.data.get("action", "toggle"))    # "start", "stop" or "toggle"
+        on_ptt(cmd.data.get("action", "toggle"))  # "start", "stop" or "toggle"

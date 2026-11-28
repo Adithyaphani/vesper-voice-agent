@@ -1,7 +1,11 @@
 # src/vesper/eval/__main__.py
-import argparse, asyncio, sys
+import argparse
+import asyncio
+import sys
 from collections import Counter
 from pathlib import Path
+
+from .agent_backend import AgentEvalBackend
 from .runner import load_cases, run_suite
 from .schema import Case, TurnResult
 
@@ -11,7 +15,10 @@ class NullBackend:
         raise NotImplementedError("no backend yet: this case should be marked skip")
 
 
-BACKENDS = {"none": NullBackend}  # register real backends here as phases land
+BACKENDS = {
+    "none": NullBackend,
+    "langchain": AgentEvalBackend,
+}  # register real backends here as phases land
 CASES = Path(__file__).parent / "cases"
 
 

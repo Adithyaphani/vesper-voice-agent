@@ -1,4 +1,6 @@
-import json, statistics, time
+import json
+import statistics
+import time
 
 
 class Trace:

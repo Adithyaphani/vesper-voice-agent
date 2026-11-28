@@ -1,44 +1,64 @@
-from pathlib import Path
-import asyncio, logging, time
+import asyncio
+import logging
+import time
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any
-from livekit.wakeword import WakeWordModel
+
 import numpy as np
+from livekit.wakeword import WakeWordModel
 
-from ..state import StateMachine
 from ..config import Wakeword
-
+from ..state import StateMachine
 
 log = logging.getLogger(__name__)
 
-WINDOW_FRAMES = 25              # 25 x 80 ms = 2.0 s = 32,000 samples
-RESULT_KEY = "hey_vesper"       # the one place this key is spelled
+WINDOW_FRAMES = 25  # 25 x 80 ms = 2.0 s = 32,000 samples
+RESULT_KEY = "hey_vesper"  # the one place this key is spelled
+
 
 def load_model(path: Path):
-    from livekit.wakeword import WakeWordModel      # verify the import path against the installed package
-    return WakeWordModel(models=[str(path)])        # confirmed in Phase 0: keyword is `models`, a list
+    from livekit.wakeword import (
+        WakeWordModel,  # verify the import path against the installed package
+    )
+
+    return WakeWordModel(
+        models=[str(path)]
+    )  # confirmed in Phase 0: keyword is `models`, a list
+
 
 predict_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="wake")
 
+
 class WakeStats:
     """Read by the wake logger and the latency baseline."""
+
     def __init__(self):
         self.stride, self.avg_ms, self.skipped, self.scored = 1, 40.0, 0, 0
 
-async def wake_consumer(queue: asyncio.Queue, model: WakeWordModel, state: StateMachine,
-                        cfg: Wakeword, on_wake: Callable[[float], Any], stats: WakeStats | None = None):
+
+async def wake_consumer(
+    queue: asyncio.Queue,
+    model: WakeWordModel,
+    state: StateMachine,
+    cfg: Wakeword,
+    on_wake: Callable[[float], Any],
+    stats: WakeStats | None = None,
+):
     stats = stats or WakeStats()
     loop = asyncio.get_running_loop()
     window, last_wake, tick = deque(maxlen=WINDOW_FRAMES), 0.0, 0
     while True:
         frame = await queue.get()
-        if state.get() != "IDLE":   # not our turn: discard and keep the window empty
+        if state.get() != "IDLE":  # not our turn: discard and keep the window empty
             window.clear()
             continue
         window.append(np.asarray(frame, dtype=np.int16))
-        while not queue.empty():    # fell behind: fold in what is waiting, score the newest
+        while (
+            not queue.empty()
+        ):  # fell behind: fold in what is waiting, score the newest
             window.append(np.asarray(queue.get_nowait(), dtype=np.int16))
             stats.skipped += 1
         if len(window) < WINDOW_FRAMES:
@@ -47,7 +67,9 @@ async def wake_consumer(queue: asyncio.Queue, model: WakeWordModel, state: State
         if tick:
             continue
         t0 = time.monotonic()
-        scores = await loop.run_in_executor(predict_pool, model.predict, np.concatenate(window))
+        scores = await loop.run_in_executor(
+            predict_pool, model.predict, np.concatenate(window)
+        )
         ms = (time.monotonic() - t0) * 1000
         stats.scored += 1
         stats.avg_ms = 0.9 * stats.avg_ms + 0.1 * ms
@@ -55,7 +77,9 @@ async def wake_consumer(queue: asyncio.Queue, model: WakeWordModel, state: State
             stats.stride = 2
         elif stats.stride == 2 and stats.avg_ms < cfg.fast_ms:
             stats.stride = 1
-        if state.get() != "IDLE":   # What if state changed while predict run in that case discard it.
+        if (
+            state.get() != "IDLE"
+        ):  # What if state changed while predict run in that case discard it.
             window.clear()
             continue
         score = float(scores[RESULT_KEY])
@@ -64,6 +88,7 @@ async def wake_consumer(queue: asyncio.Queue, model: WakeWordModel, state: State
             last_wake = now
             window.clear()
             on_wake(score)
+
 
 def drain(queue, window=None):
     """Flush stale audio. Call after the wake cue, after the agent returns,

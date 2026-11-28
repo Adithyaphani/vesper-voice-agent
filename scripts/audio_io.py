@@ -1,6 +1,8 @@
-import numpy as np, soundfile as sf
-from pvrecorder import PvRecorder
 from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+from pvrecorder import PvRecorder
 
 SAMPLE_RATE, FRAME = 16000, 1280
 

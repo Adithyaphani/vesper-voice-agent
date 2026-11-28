@@ -1,17 +1,17 @@
 """Talk to LangChainBackend by hand, with the real model, and watch the protocol events.
 
-    uv run python scripts/agent_try.py                    # interactive: type a request, Enter
-    uv run python scripts/agent_try.py --once "What time is it?"
-    uv run python scripts/agent_try.py --recover          # after killing it at a question prompt
+    uv run python scripts/try_agent.py                    # interactive: type a request, Enter
+    uv run python scripts/try_agent.py --once "What time is it?"
+    uv run python scripts/try_agent.py --recover          # after killing it at a question prompt
 
 When the agent asks a question, type your answer, or just press Enter to stay silent
 (that sends the timeout path). It uses its own database, so it never touches the daemon's.
 """
+
 import argparse
 import asyncio
 import time
 import uuid
-from datetime import datetime
 
 import aiosqlite
 from langchain_core.tools import tool
@@ -19,23 +19,9 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from vesper.agent.langchain_backend import LangChainBackend
 from vesper.config import load_config
+from vesper.eval.agent_backend import make_tools
 from vesper.protocol import EventType as T
 
-
-@tool
-def get_time() -> str:
-    """Return the current local time."""
-    return datetime.now().strftime("%H:%M")
-
-@tool
-def add(a: int, b: int) -> int:
-    """Add two integers."""
-    return a + b
-
-@tool
-def set_reminder(when: str, text: str) -> str:
-    """Set a reminder. `when` must be a specific time or date the user gave; never guess it."""
-    return f"Reminder saved: {text!r} at {when}"
 
 @tool
 def boom() -> str:
@@ -59,7 +45,7 @@ async def show(stream, t0: float) -> tuple[str | None, dict]:
             print(ev.data["text"], end="", flush=True)
             continue
         if text:
-            print()                                      # finish the token line before other output
+            print()  # finish the token line before other output
             text = ""
         d = ev.data
         if ev.type is T.TOOL_STARTED:
@@ -72,13 +58,17 @@ async def show(stream, t0: float) -> tuple[str | None, dict]:
         elif ev.type is T.ANSWER:
             print(f"  == answer: {d['text']}")
             if "<think>" in d["text"]:
-                print("  !! reasoning text is in the answer: turn thinking off on the server")
+                print(
+                    "  !! reasoning text is in the answer: turn thinking off on the server"
+                )
         elif ev.type is T.ERROR:
             print(f"  !! error: {d['code']}: {d.get('message', '')}")
     if text:
         print()
     ft = f"{first_token * 1000:.0f} ms" if first_token else "n/a"
-    print(f"  [events {counts}; first token {ft}; total {(time.monotonic() - t0) * 1000:.0f} ms]")
+    print(
+        f"  [events {counts}; first token {ft}; total {(time.monotonic() - t0) * 1000:.0f} ms]"
+    )
     return question, counts
 
 
@@ -92,13 +82,19 @@ async def turn(backend, text: str) -> None:
         print("   (sending the timeout note)" if reply is None else "")
         question, _ = await show(backend.resume(turn_id, reply), time.monotonic())
     left = await backend.pending_question(turn_id)
-    print(f"  parked after turn: {'YES, a question is still pending' if left else 'no'}")
+    print(
+        f"  parked after turn: {'YES, a question is still pending' if left else 'no'}"
+    )
 
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--once", help="run one request and exit")
-    ap.add_argument("--recover", action="store_true", help="resume threads left paused by a previous run")
+    ap.add_argument(
+        "--recover",
+        action="store_true",
+        help="resume threads left paused by a previous run",
+    )
     a = ap.parse_args()
     cfg = load_config()
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
@@ -106,7 +102,7 @@ async def main() -> None:
     try:
         saver = AsyncSqliteSaver(conn)
         await saver.setup()
-        backend = LangChainBackend(cfg, [get_time, add, set_reminder, boom], saver)
+        backend = LangChainBackend(cfg, [*make_tools([]), boom], saver)
         if a.recover:
             ids = await backend.pending_threads()
             print(f"paused threads found: {ids or 'none'}")
@@ -127,7 +123,7 @@ async def main() -> None:
                 break
             await turn(backend, text)
     finally:
-        await conn.close()                               # an open connection keeps the process alive
+        await conn.close()  # an open connection keeps the process alive
 
 
 if __name__ == "__main__":

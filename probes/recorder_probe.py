@@ -1,4 +1,6 @@
-import json, statistics, time
+import json
+import time
+
 from pvrecorder import PvRecorder
 
 print("devices:", PvRecorder.get_available_devices())
@@ -27,4 +29,5 @@ result = {
     "suggested_caught_up_ms": round((max(backlog) + min(live)) / 2, 1),
 }
 print(result)
-json.dump(result, open("probes/results/recorder.json", "w"), indent=2)
+with open("probes/results/recorder.json", "w", encoding="utf-8") as f:
+    json.dump(result, f, indent=2)

@@ -4,24 +4,27 @@ frame (80 ms) at a time and report how long the score stays at or above the thre
 
     uv run python scripts/stride_check.py fixtures/audio/thomas/wake-pos --model ~/.local/share/vesper/hey_vesper.onnx
 """
+
 import argparse
 from pathlib import Path
 
 import numpy as np
 import soundfile as sf
 
-FRAME = 1280                  # 80 ms at 16 kHz
-WINDOW = 25 * FRAME           # 2.0 s, the same window the daemon scores
+FRAME = 1280  # 80 ms at 16 kHz
+WINDOW = 25 * FRAME  # 2.0 s, the same window the daemon scores
 
 
 def window_scores(predict, audio: np.ndarray, key: str) -> list[float]:
     """Score the window that ends at each frame of the clip, then keep going for one more
     window of silence so we see the score fall away. The window starts as silence and fills
     up with the clip, exactly like the daemon's ring buffer."""
-    padded = np.concatenate([np.zeros(WINDOW, np.int16), audio, np.zeros(WINDOW, np.int16)])
+    padded = np.concatenate(
+        [np.zeros(WINDOW, np.int16), audio, np.zeros(WINDOW, np.int16)]
+    )
     scores = []
     for end in range(WINDOW + FRAME, len(padded) + 1, FRAME):
-        scores.append(float(predict(padded[end - WINDOW:end])[key]))
+        scores.append(float(predict(padded[end - WINDOW : end])[key]))
     return scores
 
 
@@ -35,14 +38,22 @@ def longest_run(scores: list[float], threshold: float) -> int:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder", type=Path, help="folder of positive 'hey vesper' wav clips")
+    ap.add_argument(
+        "folder", type=Path, help="folder of positive 'hey vesper' wav clips"
+    )
     ap.add_argument("--model", type=Path, required=True)
     ap.add_argument("--threshold", type=float, default=0.5)
-    ap.add_argument("--min-run", type=int, default=3, help="the plan asks for at least 3 frames")
+    ap.add_argument(
+        "--min-run", type=int, default=3, help="the plan asks for at least 3 frames"
+    )
     ap.add_argument("--verbose", action="store_true", help="print every window's score")
     a = ap.parse_args()
 
-    from vesper.audio.wake import RESULT_KEY, load_model      # same loader and key as the daemon
+    from vesper.audio.wake import (  # same loader and key as the daemon
+        RESULT_KEY,
+        load_model,
+    )
+
     model = load_model(a.model)
 
     clips = sorted(a.folder.rglob("*.wav"))
@@ -68,11 +79,17 @@ def main() -> int:
         if a.verbose:
             print("   ", " ".join(f"{s:.2f}" for s in scores))
 
-    print(f"\n{len(clips) - len(bad)}/{len(clips)} clips have a run of at least {a.min_run} frames at >= {a.threshold}")
+    print(
+        f"\n{len(clips) - len(bad)}/{len(clips)} clips have a run of at least {a.min_run} frames at >= {a.threshold}"
+    )
     if bad:
         print("Below the minimum:", ", ".join(bad))
-        print("A run of 1 can be missed by stride 2 (WILL MISS); a run of 2 is always caught but leaves no margin (RISKY).")
-        print("If this is common, raise wakeword.slow_ms so stride 2 engages less often, and record the finding.")
+        print(
+            "A run of 1 can be missed by stride 2 (WILL MISS); a run of 2 is always caught but leaves no margin (RISKY)."
+        )
+        print(
+            "If this is common, raise wakeword.slow_ms so stride 2 engages less often, and record the finding."
+        )
     return 1 if bad else 0
 
 

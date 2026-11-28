@@ -1,7 +1,9 @@
 # src/vesper/eval/runner.py
 from pathlib import Path
+
 import yaml
-from .schema import Case, TurnResult, Backend
+
+from .schema import Backend, Case, TurnResult
 
 FIELDS = (
     "route",
@@ -65,7 +67,7 @@ async def run_suite(cases: list[Case], backend: Backend, tag: str | None = None)
             continue
         try:
             problems = check(case, await backend.run_case(case))
-        except Exception as exc:  # a crash is a failure, never a pass
+        except Exception as exc:  # noqa: BLE001 — a crash is a failure, never a pass
             results.append((case, "error", repr(exc)))
             continue
         results.append((case, "fail" if problems else "pass", "; ".join(problems)))

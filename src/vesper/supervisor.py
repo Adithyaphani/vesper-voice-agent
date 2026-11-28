@@ -1,12 +1,14 @@
-import asyncio, logging
-from typing import AsyncIterator
+import asyncio
+import logging
+from collections.abc import AsyncIterator
+
+from .agent.backend import AgentBackend
+from .bus import EventBus
+from .config import Config
 from .logging import new_turn_id
 from .protocol import Event, EventType, State, error
-from .trace import Trace
-from .config import Config
-from .bus import EventBus
-from .agent.backend import AgentBackend
 from .state import StateMachine
+from .trace import Trace
 
 log = logging.getLogger(__name__)
 
@@ -43,7 +45,7 @@ class Supervisor:
     async def _run_turn(self, turn_id: str, text: str) -> None:
         trace = Trace(turn_id)
         try:
-            async with asyncio.timeout(self.cfg.timeouts.turn_s) as timer:
+            async with asyncio.timeout(self.cfg.timeouts.turn_s):
                 self.state.set(State.THINKING, turn_id)
                 trace.mark("agent_start")
                 stream = self.backend.run(turn_id, text)

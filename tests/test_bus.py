@@ -1,4 +1,3 @@
-import asyncio
 from vesper.bus import EventBus
 from vesper.protocol import Event, EventType
 
@@ -11,7 +10,7 @@ def test_sequence_and_backlog():
     bus = EventBus()
     for _ in range(3):
         bus.emit(ev())
-    q, backlog = bus.subscribe(since=1)
+    _q, backlog = bus.subscribe(since=1)
     assert [e.seq for e in backlog] == [2, 3]
 
 

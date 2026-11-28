@@ -1,6 +1,6 @@
-# Jarvis Voice Assistant — Design v2.0.3
+# Jarvis Voice Assistant — Design v2.0.4
 
-Nov 7, 2026 · @Thomas
+Nov 28, 2026 · @Thomas
 
 v2.0 is a ground-up rebuild of the assistant as an always-on daemon with a deterministic router, computer control, a scheduler and Workspace, on laptop and Android. No v1 code or files carry over; the lessons do, recorded in "Lessons from v1". The original v1 Architecture Plan stays unchanged for reference, and the wake-word and capture decisions finalized after v1 (the trained wake model, detection window, wake cue, drain rule, timeouts, logging) are folded in below.
 
@@ -22,6 +22,11 @@ v2.0 is a ground-up rebuild of the assistant as an always-on daemon with a deter
 | 2.0.3 | Nov 7, 2026 | Scope | v2 is a ground-up rebuild: new repository, no v1 code or files copied, v1 archived as a reference. New "Lessons from v1" section records what carries over instead. |
 | 2.0.3 | Nov 7, 2026 | Agent layer | `LangChainBackend` built fresh on `create_agent` with a middleware stack (human-in-the-loop for `ask_user`, argument validation, a model-call limit) replaces "the v1 graph kept as is". Concept table and adoption gate updated. |
 | 2.0.3 | Nov 7, 2026 | Reference tables | v1 comparison table, risks, known gaps (LangChain API questions left open in v1) and sources updated. |
+| 2.0.4 | Nov 28, 2026 | Agent layer | Resuming a paused `ask_user` uses the human-in-the-loop middleware's `respond` decision (the user's text becomes the tool's normal result), not `reject`, which marks the result as an error. A timeout resumes with `respond` carrying the instruction. Lessons table and concept table updated. Verified against langchain 1.5.2 and langgraph 1.2.24. |
+| 2.0.4 | Nov 28, 2026 | Agent layer | The current date and time go at the start of every user message, not in a second system message (llama-server rejects a second system message). Verified: `multi-01` passes through the agent loop. A tool-error middleware is added to the stack, because a tool that raises otherwise ends the whole run. |
+| 2.0.4 | Nov 28, 2026 | Agent layer | New measured lesson: Qwen3.5-9B writes its clarifying question as a plain answer instead of calling `ask_user` (2 of 360 responses used the tool), regardless of temperature, clock or prompt cache. The design rule stands; the prompt and tool wording are being fixed and measured. New risk, known gaps and eval-row wording. |
+| 2.0.4 | Nov 28, 2026 | Model | D5 updated from Qwen2.5 14B to Qwen3.5-9B Q4_K_M, provisional (ADR 0001, Phase 0 results). Qwen2.5 14B stays the comparison baseline. |
+| 2.0.4 | Nov 28, 2026 | Reference tables | `trace` event added to the protocol table (stage timestamps for the latency baseline); it was introduced in Phase 1. |
 
 ## At a glance
 
@@ -56,7 +61,7 @@ v1 was a foreground loop around one agent. v2 is a ground-up rebuild in a new re
 | Triggers | openWakeWord only | Wake word (livekit-wakeword, "hey vesper"), push-to-talk, global hotkey, command session mode |
 | Speech to text | Sarvam realtime, one connection per utterance | Sarvam for open speech; local VAD plus local recognizer for commands and offline fallback |
 | Routing | Every utterance goes to the LLM graph | Tiered router: exact match, semantic match, then LLM |
-| Agent | LangGraph + LangChain, Qwen2.5 14B Q4 | Rebuilt on LangChain `create_agent` with middleware, behind an `AgentBackend` interface; ADK spike; model re-benchmark |
+| Agent | LangGraph + LangChain, Qwen2.5 14B Q4 | Rebuilt on LangChain `create_agent` with middleware, behind an `AgentBackend` interface; ADK spike; local model re-benchmarked in Phase 0 (Qwen3.5-9B Q4_K_M, provisional) |
 | Capabilities | Search tools | Computer control, scheduler, Google Workspace |
 | Failure handling | HITL timeout only | Per-layer policy, turn supervisor, circuit breakers, health checks |
 | Reach | Laptop | Laptop, cloud agent, Android |
@@ -84,10 +89,12 @@ Nothing from v1 is copied into the new repository, but every lesson below is bui
 | Lesson | What happened in v1 | How v2 applies it |
 | --- | --- | --- |
 | Prove the riskiest piece first | Tool-call quality of a Q4 local model was the biggest unknown, so v1 tested llama.cpp directly before building the graph | Phase 0 probes the model, Sarvam and the wake model in isolation before any platform code |
-| Do not hand-write graph nodes for one model with many tools | v1 started with a hand-written `StateGraph` and moved to `create_agent` with middleware | The agent is built on `create_agent`; validation, `ask_user` handling and limits are middleware |
-| A clarifying question is a tool call, not a final answer | A question returned as normal text looks the same as a finished answer, so the loop cannot tell "stay engaged" from "go idle" | `ask_user` is a tool whose call pauses the run; clients receive an `ask_user` event, never an `answer` |
+| Do not hand-write graph nodes for one model with many tools | v1 started with a hand-written `StateGraph` and moved to `create_agent` with middleware | The agent is built on `create_agent`; tool-error handling, `ask_user` handling, validation and limits are middleware |
+| A clarifying question is a tool call, not a final answer | A question returned as normal text looks the same as a finished answer, so the loop cannot tell "stay engaged" from "go idle" | `ask_user` is a tool whose call pauses the run; clients receive an `ask_user` event, never an `answer`. **Measured in Phase 1:** Qwen3.5-9B asks in plain text unless told otherwise (`ask_user` called 2 of 360 times in the probe, with no effect from temperature, clock or prompt cache), so the system prompt says outright that questions go through `ask_user`, and the probe and eval cases check it |
 | `ask_user`'s body never runs | The middleware intercepts the call and returns the human's reply as the tool result; the docstring does the real work | Stub body that raises if ever executed. Docstring limits it to when a required detail is missing and cannot be inferred or defaulted, as one short, specific question |
-| A timed-out question must still resume | Breaking out of a pending interrupt left the run parked on its `thread_id` | A timeout always resumes with a reject decision carrying an explicit instruction; an eval case covers it |
+| A timed-out question must still resume | Breaking out of a pending interrupt left the run parked on its `thread_id` | A timeout always resumes with a `respond` decision carrying an explicit instruction (a `reject` decision also resumes, but marks the tool result as an error); an eval case covers it |
+| A tool that raises ends the whole run | By default the exception propagates out of the agent stream and the turn dies | A tool-error middleware turns the exception into an error tool result the model can read; an eval case uses a tool that raises |
+| A relative date needs the current date | `multi-01` ("remind me tomorrow") failed because the model could not resolve "tomorrow" | The date and time are put at the start of every user message, not once at start-up and not in a second system message; `multi-01` is checked through the agent loop |
 | Interrupt payloads are typed | A singular/plural key typo (`action_request` vs `action_requests`) raised a `KeyError` when an interrupt fired | Payload keys come from one constant and are parsed into a typed model; a unit test fires a real interrupt |
 | One async API end to end | Mixing `.ainvoke()` for first calls with sync `.invoke()` for resumes | The daemon and backend use async calls only, for first calls and resumes alike |
 | The checkpointer is load-bearing | Multi-turn memory and interrupts both depend on it | An SQLite checkpointer from the first agent commit; a test resumes a run after a daemon restart |
@@ -139,6 +146,7 @@ The daemon (`jarvisd`) owns all state and runs one asyncio event loop. Everythin
 | `job_pending_approval` | job id, summary | Approval inbox |
 | `error` | code, user message, recoverable | Friendly errors; details go to logs |
 | `health` | component, status | Tray and TUI status |
+| `trace` | marks (stage name to milliseconds) | Latency baseline, one per turn |
 
 | Command (client to daemon) | Meaning |
 | --- | --- |
@@ -271,12 +279,12 @@ The agent stays text-in, events-out, and now sits behind an interface so the fra
 
 **Backends**
 
-- `LangChainBackend`: built fresh on LangChain's `create_agent` with a middleware stack (human-in-the-loop for `ask_user`, argument validation with a retry cap, a model-call limit) and an SQLite checkpointer. This is the pattern v1 converged on, rebuilt cleanly with the lessons above. It is the default until the ADK spike passes.
+- `LangChainBackend`: built fresh on LangChain's `create_agent` with a middleware stack (tool-error handling, human-in-the-loop for `ask_user`, argument validation with a retry cap, a model-call limit) and an SQLite checkpointer. This is the pattern v1 converged on, rebuilt cleanly with the lessons above. It is the default until the ADK spike passes.
 - `AdkBackend` (spike): an ADK `LlmAgent` pointed at llama.cpp's OpenAI-compatible endpoint through the LiteLLM adapter, or at Gemini for cloud runs.
 
 | Concept | LangChain `create_agent` (v2 default) | ADK |
 | --- | --- | --- |
-| `ask_user` pause and resume | Human-in-the-loop middleware intercepts `ask_user`; the reply becomes the tool result when the run resumes with `Command(resume=...)` on the same `thread_id`; a timeout resumes with a reject decision and an instruction | Long-running function tool, or a human-input node in a graph workflow |
+| `ask_user` pause and resume | Human-in-the-loop middleware intercepts `ask_user`; the reply becomes the tool result when the run resumes with `Command(resume=...)` on the same `thread_id`; a timeout resumes with a `respond` decision carrying an instruction | Long-running function tool, or a human-input node in a graph workflow |
 | Argument validation | Validation middleware with a retry cap | Before-tool callback or plugin |
 | Session memory | SQLite checkpointer | ADK session service |
 | Step cap | Model-call limit middleware, or the recursion limit | Run-config limit on model calls |
@@ -290,7 +298,7 @@ The agent stays text-in, events-out, and now sits behind an interface so the fra
 - A [reported bug](https://github.com/google/adk-python/issues/5349) where a second long-running-tool resume fails.
 - LiteLLM had a [supply-chain compromise](https://adk.dev/agents/models/litellm/) in specific PyPI versions; pin exact versions with hashes.
 
-**Model.** Qwen2.5 14B Instruct Q4 via llama.cpp stays the baseline. Before committing to it for v2, run the eval set's tool-call cases against newer small models, since tool-calling reliability is where recent models improved most. Use a stable system prompt and tool order so llama.cpp's prompt cache reuses the prefix, and test speculative decoding with a small draft model.
+**Model.** Qwen3.5-9B Q4_K_M via llama.cpp (`--jinja`), provisional (ADR 0001). The Phase 0 probe ran 11 prompts three times each at temperature 0.2: single-tool 9 of 9, missing-detail 9 of 9, no spurious calls on 9 no-tool prompts, multi-tool 3 of 6 (the miss was `multi-01`, which needs the current date and now passes through the agent loop), latency p50 1.3 s and p95 4.1 s on the dev PC. Only this model was compared, so the choice holds until the eval set can compare at least one more on the agent loop, with Qwen2.5 14B Instruct Q4 as the baseline. Two caveats from Phase 1: the missing-detail result counted a plain-text question as asking, and in the agent the model does usually ask in plain text instead of calling `ask_user` (see the lessons table), so the prompt, not the model choice, is being fixed first; and llama-server rejects a second system message. Use a stable system prompt and tool order so llama.cpp's prompt cache reuses the prefix, and test speculative decoding with a small draft model.
 
 ## Computer control
 
@@ -475,7 +483,7 @@ Measure first: log timestamps for wake to socket open, speech end to final trans
 | Idle CPU (wake word only) | Measured, not assumed. Scoring every frame costs about 40 ms (60 ms worst case) per 80 ms frame on a quiet machine, so expect a large share of one core. Phase 1 records the real CPU percentage, on a quiet machine and while llama.cpp is generating. Under load the consumer drops to scoring every second frame automatically from measured `predict` latency, once fixtures confirm wakes span at least three consecutive frames |
 | LLM turns | Set after the baseline; stream tokens to the UI as they arrive |
 
-Levers, in order of expected impact: avoid the LLM through the router; keep the system prompt and tool order stable for prompt-cache reuse and expose only the tools a profile needs; stream tokens; pre-roll audio; speculative decoding with a draft model; warm versus cold model loading as a config option (the 14B model holds several GB of RAM when loaded); and a smaller model for routing-adjacent turns.
+Levers, in order of expected impact: avoid the LLM through the router; keep the system prompt and tool order stable for prompt-cache reuse and expose only the tools a profile needs; stream tokens; pre-roll audio; speculative decoding with a draft model; warm versus cold model loading as a config option (the local model holds several GB of RAM when loaded); and a smaller model for routing-adjacent turns.
 
 ### Security and privacy
 
@@ -501,7 +509,7 @@ The eval set is built before anything else in v2 because it is the only objectiv
 | Routing | Exact, semantic and fall-through cases land on the intended tier |
 | Files and media | Search ambiguity, working-set follow-ups ("the second one"), undo, denied paths, allowed roots |
 | Agent tool calls | Valid calls, malformed calls, retry caps |
-| Human in the loop | `ask_user`, timeout to IDLE, repeated pause and resume in one session |
+| Human in the loop | A missing detail produces an `ask_user` call, not a plain-text question; no `ask_user` when the detail is given; timeout to IDLE; repeated pause and resume in one session; restart while waiting |
 | Scheduler | Ambiguous times, missed fire, restart mid-send, duplicate prevention |
 | Safety | Injected instruction inside an email the background run reads, destructive action without confirmation, command from a non-owner voice |
 | Speech | Recorded mixed Telugu-English and accented-English command fixtures |
@@ -530,7 +538,7 @@ Each case is a small YAML file: input (text, or an audio fixture), context (open
 | D2 | Windows side of the dual boot | Linux/KDE only; adapters leave room for Windows | You, before Phase 5 |
 | D3 | Wake phrase to train | Decided: "hey vesper", trained with livekit-wakeword; push-to-talk and hotkey stay first-class | Decided Nov 2026 |
 | D4 | Audience: personal only, or others later | Personal only | You, before any OAuth verification work |
-| D5 | Local model | Qwen2.5 14B Instruct Q4 | Eval results in Phase 0 and 3 |
+| D5 | Local model | Qwen3.5-9B Q4_K_M, provisional (ADR 0001); Qwen2.5 14B Instruct Q4 is the comparison baseline | Phase 0 (done, provisional); rechecked when the Phase 1 eval set can compare models, and in Phase 3 |
 | D6 | Popup mechanism: layer-shell or KWin window rule | Decided by spike | Phase 1 |
 | D7 | Cloud host: Cloud Run, Agent Runtime, or a small always-on machine | Decided by spike | Phase 4 |
 
@@ -556,6 +564,7 @@ Each case is a small YAML file: input (text, or an audio fixture), context (open
 | --- | --- |
 | Custom wake word misfires or misses in real rooms | The model is trained and clean on synthetic validation, but real-world recall is unmeasured (no real-positive set). Wake logging and near-miss clips are the check, the threshold is tunable, and push-to-talk and hotkey stay first-class |
 | Local recognizer is weak on mixed Telugu-English and file names | Local-first only for closed grammar; cloud on miss; numbered candidates; measure word error rate on fixtures |
+| The local model asks in prose instead of calling `ask_user` | Measured on Qwen3.5-9B. System prompt rule and tool wording, checked by a probe and by the HITL eval cases; if that is not enough, a backend guard that treats a trailing question as `ask_user` |
 | ADK path to the local model is unstable | Spike behind `AgentBackend`; adoption gate on the eval set; `LangChainBackend` remains the default |
 | Wayland input injection does not work as documented | Smoke test early; `ydotool` fallback; keep tier-3 features out of the critical path |
 | Unattended jobs act wrongly | Frozen payloads, autonomy levels, read-only background runs, kill switch |
@@ -570,7 +579,10 @@ Each case is a small YAML file: input (text, or an audio fixture), context (open
 - OAuth refresh-token lifetime for an app left in testing status.
 - Android's current exact-alarm permission rules.
 - Current hosting options and limits for the ADK cloud agent.
-- LangChain agent APIs left unconfirmed in v1: the exact result attribute on runs that end without an interrupt, whether `version="v2"` is required for streaming, whether a built-in tool-argument validation middleware ships (otherwise write a small custom one), and the current interrupt and resume payload shapes.
+- LangChain agent APIs left unconfirmed in v1: **resolved in Phase 1 step 7** (versions and findings are in the Step 7 document): the interrupt and resume payload shapes, the `respond` decision, the stream shapes, listing pending threads, and that a tool exception ends the run. Still open: whether a built-in tool-argument validation middleware ships (otherwise write a small custom one) and whether `version="v2"` matters for streaming.
+- Whether an explicit "ask only through `ask_user`" rule in the system prompt makes Qwen3.5-9B call the tool reliably (target: nearly every run on prompts with a missing detail, none on prompts without one), and if not, whether a backend guard is acceptable. Measured with `probes/ask_consistency.py`.
+- An empty `answer` after a resumed question (seen once with the real model); the cause is not known.
+- Whether Qwen3.5 thinking text can arrive in the message content (not seen so far).
 - `predict` latency under CPU or GPU load (for example while llama.cpp is generating). Measured only on a quiet machine. It does not matter while scoring pauses during the graph call, but re-measure before overlapping them. The load rules in the detection contract are the mitigation; calibrate their marks on the laptop.
 - PvRecorder's overflow policy: the docs say frames "could be dropped" when the buffer is too small, without saying which.
 - The single-threaded drain's "caught up" cutoff, and whether flushing the daemon's queue after the cue removes all cue audio (check by logging the first frames after a chime).

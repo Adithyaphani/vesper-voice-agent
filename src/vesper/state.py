@@ -1,6 +1,5 @@
-import asyncio
-from .protocol import State, state_event
 from .bus import EventBus
+from .protocol import State, state_event
 
 LEGAL = {
     State.IDLE: {State.LISTENING, State.THINKING},  # THINKING directly for typed text
