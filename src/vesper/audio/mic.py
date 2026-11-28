@@ -3,7 +3,9 @@ import collections
 import contextlib
 import logging
 import threading
+import time
 from collections.abc import Callable
+from typing import Any
 
 from pvrecorder import PvRecorder
 
@@ -16,29 +18,38 @@ class MicThread(threading.Thread):
     def __init__(
         self,
         loop: asyncio.AbstractEventLoop,
-        queue: asyncio.Queue,
-        on_failure: Callable,
-        device_index=-1,
-        frame_length=1280,
-        preroll_frames=13,
+        sink: Callable[[list[int]], Any] | asyncio.Queue[Any],
+        on_failure: Callable[[Exception], Any],
+        device_index: int = -1,
+        frame_length: int = 1280,
+        preroll_frames: int = 13,
     ):
-        """Initialize the MicThread the runs uninterrupted in a separate thread.
+        """Initialize the MicThread that runs uninterrupted in a separate thread.
 
         Args:
-            loop (asyncio.AbstractEventLoop): The loop to execute the thread
-            queue (asyncio.Queue): Threadsafe Async Queue
-            on_failure (Callable): A function to callback incase of an exception, so that the daemon can receive the failure event and restart
-            device_index (int, optional): The microphone device index to connect to. Defaults to -1.
-            frame_length (int, optional): Number of audio samples in each frame. Defaults to 1280.
-            preroll_frames (int, optional): Number of preroll frames (essentially determines how much audio is passed to the wakeword detector). Defaults to 13.
+            loop: The daemon's asyncio event loop.
+            sink: Either a callback (such as FrameHub.publish) or a bounded asyncio.Queue.
+            on_failure: Callback invoked on the event loop if audio capture fails.
+            device_index: PvRecorder device index (-1 = system default).
+            frame_length: Samples per frame (1280 = 80 ms at 16 kHz).
+            preroll_frames: Number of frames retained for push-to-talk pre-roll (~1 s).
         """
         super().__init__(daemon=True, name="mic")
-        self.loop, self.queue, self.on_failure = loop, queue, on_failure
+        self.loop = loop
+        self.on_failure = on_failure
+        if isinstance(sink, asyncio.Queue):
+            self.queue: asyncio.Queue[Any] | None = sink
+            self._sink: Callable[[list[int]], Any] = self._put
+        else:
+            self.queue = None
+            self._sink = sink
         self.ring: collections.deque[list[int]] = collections.deque(
             maxlen=preroll_frames
         )  # about 1 s, for push-to-talk only
         self.device_index, self.frame_length = device_index, frame_length
         self.stop_event = threading.Event()
+        self._last_drop_warn = 0.0
+        self._dropped = 0
 
     def run(self):
         rec = None
@@ -50,7 +61,7 @@ class MicThread(threading.Thread):
             while not self.stop_event.is_set():
                 frame = rec.read()  # blocks until a frame is ready
                 self.ring.append(frame)
-                self.loop.call_soon_threadsafe(self._put, frame)
+                self.loop.call_soon_threadsafe(self._sink, frame)
         except Exception as exc:  # device unplugged, driver error
             log.exception("mic failed")
             self.loop.call_soon_threadsafe(self.on_failure, exc)
@@ -61,9 +72,16 @@ class MicThread(threading.Thread):
                     rec.delete()
 
     def _put(self, frame):
+        assert self.queue is not None
         if self.queue.full():
             self.queue.get_nowait()  # drop the oldest
+            self._dropped += 1
+            now = time.monotonic()
+            if now - self._last_drop_warn >= 5.0:
+                self._last_drop_warn = now
+                log.warning("mic queue full; dropped %d frame(s)", self._dropped)
+                self._dropped = 0
         self.queue.put_nowait(frame)
 
-    def preroll(self) -> list:
+    def preroll(self) -> list[list[int]]:
         return list(self.ring)

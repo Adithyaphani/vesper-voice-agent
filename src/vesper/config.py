@@ -19,6 +19,7 @@ class Wakeword(BaseModel):
     fast_ms: float = 50.0
     save_clips: bool = True
     log_dir: Path = Path("~/.local/state/vesper/wake")
+    cue_wav: Path = Path("~/.local/share/vesper/cue.wav")
 
 
 class Llm(BaseModel):

@@ -1,7 +1,9 @@
 import asyncio
+import ipaddress
 import logging
 import os
 import secrets
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, WebSocketException, status
@@ -14,6 +16,18 @@ from .config import Config
 from .protocol import Command, CommandType, Event, EventType, State
 
 log = logging.getLogger(__name__)
+
+
+def ensure_loopback(host: str) -> None:
+    """Refuse to bind the local API to any non-loopback address."""
+    if host == "localhost":
+        return
+    try:
+        if ipaddress.ip_address(host).is_loopback:
+            return
+    except ValueError:
+        pass
+    raise ValueError(f"Refusing to bind local API to non-loopback host {host!r}")
 
 
 def make_token(path: Path) -> str:
@@ -32,7 +46,9 @@ def build_app(
     supervisor: Supervisor,
     token: str,
     on_ptt,
+    on_cancel: Callable[[], None] | None = None,
 ) -> FastAPI:
+    ensure_loopback(cfg.api.host)
     app = FastAPI(title="vesper", docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/health")
@@ -55,7 +71,13 @@ def build_app(
         sender = asyncio.create_task(_send(sock, queue, backlog, state, bus))
         try:
             async for text in sock.iter_text():
-                _handle(Command.model_validate_json(text), state, supervisor, on_ptt)
+                _handle(
+                    Command.model_validate_json(text),
+                    state,
+                    supervisor,
+                    on_ptt,
+                    on_cancel,
+                )
         except WebSocketDisconnect:
             pass
         except Exception:
@@ -96,7 +118,13 @@ async def _send(
         await sock.send_text((await queue.get()).model_dump_json())
 
 
-def _handle(cmd: Command, state: StateMachine, supervisor: Supervisor, on_ptt) -> None:
+def _handle(
+    cmd: Command,
+    state: StateMachine,
+    supervisor: Supervisor,
+    on_ptt,
+    on_cancel: Callable[[], None] | None = None,
+) -> None:
     if cmd.type is CommandType.SUBMIT_TEXT:
         text = cmd.data.get("text", "")
         if state.get() == State.AWAITING_REPLY.value:
@@ -105,5 +133,7 @@ def _handle(cmd: Command, state: StateMachine, supervisor: Supervisor, on_ptt) -
             supervisor.start_text_turn(text)
     elif cmd.type is CommandType.CANCEL_TURN:
         supervisor.cancel()
+        if on_cancel is not None:
+            on_cancel()
     elif cmd.type is CommandType.PUSH_TO_TALK:
         on_ptt(cmd.data.get("action", "toggle"))  # "start", "stop" or "toggle"

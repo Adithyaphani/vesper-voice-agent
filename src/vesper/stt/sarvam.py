@@ -1,6 +1,8 @@
+import array
 import asyncio
 import base64
 import logging
+from collections.abc import Sequence
 
 from sarvamai import AsyncSarvamAI
 from sarvamai.types import (
@@ -15,7 +17,16 @@ from .base import SttResult
 from .breaker import CircuitBreaker
 
 log = logging.getLogger(__name__)
-b64 = lambda pcm: base64.b64encode(pcm).decode("utf-8")
+
+
+def _to_pcm_bytes(frame: bytes | bytearray | memoryview | Sequence[int]) -> bytes:
+    if isinstance(frame, (bytes, bytearray, memoryview)):
+        return bytes(frame)
+    return array.array("h", frame).tobytes()
+
+
+def b64(pcm: bytes | bytearray | memoryview | Sequence[int]) -> str:
+    return base64.b64encode(_to_pcm_bytes(pcm)).decode("utf-8")
 
 
 class SarvamStt:

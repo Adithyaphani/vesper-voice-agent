@@ -1,11 +1,11 @@
 import asyncio
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 
 from .agent.backend import AgentBackend
 from .bus import EventBus
 from .config import Config
-from .logging import new_turn_id
+from .logging import new_turn_id, turn_id_var
 from .protocol import Event, EventType, State, error
 from .state import StateMachine
 from .trace import Trace
@@ -15,9 +15,15 @@ log = logging.getLogger(__name__)
 
 class Supervisor:
     def __init__(
-        self, cfg: Config, bus: EventBus, state: StateMachine, backend: AgentBackend
+        self,
+        cfg: Config,
+        bus: EventBus,
+        state: StateMachine,
+        backend: AgentBackend,
+        on_before_idle: Callable[[], None] | None = None,
     ):
         self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
+        self._on_before_idle = on_before_idle
         self._task: asyncio.Task | None = None
         self._reply: asyncio.Future[str] | None = None
         self.turn_id: str | None = None
@@ -26,11 +32,15 @@ class Supervisor:
     def busy(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    def start_text_turn(self, text: str) -> bool:
+    def start_text_turn(self, text: str, turn_id: str | None = None) -> bool:
         """Typed input or an STT result. Returns False if a turn is already running."""
         if self.busy:
             return False
-        self.turn_id = new_turn_id()
+        if turn_id is None:
+            self.turn_id = new_turn_id()
+        else:
+            self.turn_id = turn_id
+            turn_id_var.set(turn_id)
         self._task = asyncio.create_task(self._run_turn(self.turn_id, text))
         return True
 
@@ -74,6 +84,8 @@ class Supervisor:
             )
             trace.dump(str(self.cfg.state_dir / "trace.jsonl"))
             self._reply = None
+            if self._on_before_idle is not None:
+                self._on_before_idle()
             self.state.force_idle(turn_id)
 
     async def _drain(
