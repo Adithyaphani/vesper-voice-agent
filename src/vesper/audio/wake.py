@@ -19,13 +19,24 @@ WINDOW_FRAMES = 25  # 25 x 80 ms = 2.0 s = 32,000 samples
 RESULT_KEY = "hey_vesper"  # the one place this key is spelled
 
 
+def _onnx_session_options():
+    from onnxruntime import SessionOptions
+
+    opts = SessionOptions()
+    opts.intra_op_num_threads = 1
+    opts.inter_op_num_threads = 1
+    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
+    return opts
+
+
 def load_model(path: Path):
     from livekit.wakeword import (
         WakeWordModel,  # verify the import path against the installed package
     )
 
     return WakeWordModel(
-        models=[str(path)]
+        models=[str(path)],
+        sess_options=_onnx_session_options(),
     )  # confirmed in Phase 0: keyword is `models`, a list
 
 

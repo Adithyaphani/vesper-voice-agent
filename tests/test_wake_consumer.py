@@ -3,7 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from vesper.audio.wake import WINDOW_FRAMES, drain, wake_consumer
+from vesper.audio.wake import (
+    WINDOW_FRAMES,
+    _onnx_session_options,
+    drain,
+    wake_consumer,
+)
 
 
 class FakeModel:  # Dummy wakeword model
@@ -56,3 +61,10 @@ def test_drain_empties_queue():
         q.put_nowait(b"x")
     drain(q)
     assert q.empty()
+
+
+def test_onnx_session_options_disables_all_core_spinning():
+    opts = _onnx_session_options()
+    assert opts.intra_op_num_threads == 1
+    assert opts.inter_op_num_threads == 1
+    assert opts.get_session_config_entry("session.intra_op.allow_spinning") == "0"
