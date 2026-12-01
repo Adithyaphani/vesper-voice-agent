@@ -12,6 +12,7 @@ Reference docs:
 ## Naming & Paths (Standardized on `vesper`)
 - Python package: `src/vesper/`
 - CLI entrypoint: `vesperctl` (`vesper.clients.ctl:main`)
+- Systemd user units (`deploy/systemd/`): `vesperd.service` and `llama-server.service`
 - Config file: `~/.config/vesper/config.toml`
 - State / data dirs: `~/.local/state/vesper`, `~/.local/share/vesper`
 - System keyring service name: `"vesper"` (checked after `<NAME>_API_KEY` env var in `src/vesper/secrets.py`)

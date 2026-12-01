@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -8,6 +9,10 @@ import httpx
 import websockets
 
 from ..config import load_config
+from ..setup import LLAMA_ASSETS, run_setup
+
+DAEMON_UNIT = "vesperd.service"
+LLM_UNIT = "llama-server.service"
 
 
 def _cfg_token():
@@ -62,12 +67,47 @@ async def ptt(action: str | None = None):
         await ws.send(json.dumps({"type": "push_to_talk", "data": {"action": "stop"}}))
 
 
-def status():
-    cfg, _ = _cfg_token()
-    print(httpx.get(f"http://{cfg.api.host}:{cfg.api.port}/health", timeout=2).json())
+def status() -> int:
+    cfg = load_config()
+    url = f"http://{cfg.api.host}:{cfg.api.port}/health"
+    try:
+        print(httpx.get(url, timeout=2).json())
+        return 0
+    except httpx.HTTPError as exc:
+        print(f"vesperd not reachable at {url}: {exc}", file=sys.stderr)
+        return 1
 
 
-def main():
+def _run_cmd(cmd: list[str]) -> int:
+    try:
+        return subprocess.run(cmd, check=False).returncode
+    except KeyboardInterrupt:
+        return 0
+
+
+def service_start() -> int:
+    return _run_cmd(["systemctl", "--user", "start", DAEMON_UNIT])
+
+
+def service_stop(stop_all: bool = False) -> int:
+    units = [DAEMON_UNIT, LLM_UNIT] if stop_all else [DAEMON_UNIT]
+    return _run_cmd(["systemctl", "--user", "stop", *units])
+
+
+def service_restart() -> int:
+    return _run_cmd(["systemctl", "--user", "restart", DAEMON_UNIT])
+
+
+def service_logs(lines: int | None = None, follow: bool = True) -> int:
+    cmd = ["journalctl", "--user", "-u", DAEMON_UNIT]
+    if lines is not None:
+        cmd.extend(["-n", str(lines)])
+    if follow:
+        cmd.append("-f")
+    return _run_cmd(cmd)
+
+
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vesperctl")
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("tail")
@@ -77,15 +117,63 @@ def main():
     p = sub.add_parser("ptt")
     p.add_argument("action", nargs="?", choices=["start", "stop", "toggle"])
     sub.add_parser("status")
-    a = ap.parse_args()
+    sub.add_parser("start")
+    st = sub.add_parser("stop")
+    st.add_argument("--all", action="store_true", help="also stop llama-server.service")
+    sub.add_parser("restart")
+    lg = sub.add_parser("logs")
+    lg.add_argument("-n", "--lines", type=int, default=None)
+    lg.add_argument("--no-follow", action="store_true")
+    su = sub.add_parser("setup")
+    su.add_argument(
+        "--backend",
+        default="vulkan",
+        choices=sorted(LLAMA_ASSETS),
+        help="prebuilt llama.cpp backend to download (default: vulkan)",
+    )
+    su.add_argument(
+        "--from-local",
+        type=Path,
+        default=None,
+        help="symlink an existing local llama-server binary or build/bin directory",
+    )
+    su.add_argument(
+        "--force", action="store_true", help="overwrite existing binaries/assets/units"
+    )
+    su.add_argument(
+        "--no-systemd",
+        action="store_true",
+        help="skip installing systemd user units and daemon-reload",
+    )
+    a = ap.parse_args(argv)
     if a.cmd == "tail":
-        asyncio.run(tail(a.since))
-    elif a.cmd == "say":
+        try:
+            asyncio.run(tail(a.since))
+        except KeyboardInterrupt:
+            pass
+        return 0
+    if a.cmd == "say":
         asyncio.run(say(" ".join(a.text)))
-    elif a.cmd == "ptt":
+        return 0
+    if a.cmd == "ptt":
         asyncio.run(ptt(a.action))
-    else:
-        status()
+        return 0
+    if a.cmd == "start":
+        return service_start()
+    if a.cmd == "stop":
+        return service_stop(stop_all=a.all)
+    if a.cmd == "restart":
+        return service_restart()
+    if a.cmd == "logs":
+        return service_logs(lines=a.lines, follow=not a.no_follow)
+    if a.cmd == "setup":
+        return run_setup(
+            backend=a.backend,
+            from_local=a.from_local,
+            force=a.force,
+            install_systemd=not a.no_systemd,
+        )
+    return status()
 
 
 if __name__ == "__main__":

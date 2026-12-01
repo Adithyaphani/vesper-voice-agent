@@ -1,0 +1,16 @@
+# Install to ~/.config/systemd/user/vesperd.service
+# Adjust WorkingDirectory and ExecStart if the repository lives elsewhere.
+[Unit]
+Description=Vesper voice assistant daemon
+Wants=llama-server.service
+After=llama-server.service pipewire.service
+
+[Service]
+WorkingDirectory=%h/Projects/jarvis
+ExecStart=%h/Projects/jarvis/.venv/bin/python -m vesper.daemon
+Restart=on-failure
+RestartSec=2
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
