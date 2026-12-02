@@ -7,13 +7,14 @@ from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, WebSocketException, status
+from pydantic import ValidationError
 
 from vesper.bus import EventBus
 from vesper.state import StateMachine
 from vesper.supervisor import Supervisor
 
 from .config import Config
-from .protocol import Command, CommandType, Event, EventType, State
+from .protocol import Command, CommandType, Event, EventType, State, error
 
 log = logging.getLogger(__name__)
 
@@ -71,13 +72,21 @@ def build_app(
         sender = asyncio.create_task(_send(sock, queue, backlog, state, bus))
         try:
             async for text in sock.iter_text():
-                _handle(
-                    Command.model_validate_json(text),
-                    state,
-                    supervisor,
-                    on_ptt,
-                    on_cancel,
-                )
+                try:
+                    cmd = Command.model_validate_json(text)
+                except ValidationError:
+                    log.warning("rejected invalid client command")
+                    if not queue.full():
+                        queue.put_nowait(
+                            error(
+                                None,
+                                "invalid_command",
+                                "Invalid command payload.",
+                                recoverable=True,
+                            )
+                        )
+                    continue
+                _handle(cmd, state, supervisor, on_ptt, on_cancel)
         except WebSocketDisconnect:
             pass
         except Exception:
