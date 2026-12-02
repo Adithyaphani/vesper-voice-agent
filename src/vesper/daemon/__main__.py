@@ -270,6 +270,7 @@ async def main(cfg: Config | None = None) -> None:
         cue = Cue(cfg.wakeword.cue_wav)
         mic_sup = MicSupervisor(loop, hub, bus, device_index=cfg.device_index)
         session = Session(cfg, bus, state, hub, mic_sup, stt, supervisor, cue)
+        supervisor._listen_reply = session.listen_for_reply
 
         # 5. Load wake model (if installed) and start mic thread
         wake_model = None

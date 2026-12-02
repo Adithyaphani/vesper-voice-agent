@@ -1,6 +1,7 @@
 import asyncio
+import contextlib
 import logging
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 from .agent.backend import AgentBackend
 from .bus import EventBus
@@ -21,9 +22,11 @@ class Supervisor:
         state: StateMachine,
         backend: AgentBackend,
         on_before_idle: Callable[[], None] | None = None,
+        listen_reply: Callable[[str], Awaitable[str | None]] | None = None,
     ):
         self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
         self._on_before_idle = on_before_idle
+        self._listen_reply = listen_reply
         self._task: asyncio.Task | None = None
         self._reply: asyncio.Future[str] | None = None
         self.turn_id: str | None = None
@@ -104,12 +107,39 @@ class Supervisor:
         return question
 
     async def _ask(self, turn_id, question):
-        """Wait for the user's reply, then resume. A timeout still resumes (v1's lession)."""
+        """Wait for a spoken or typed reply, then resume. A timeout still resumes (v1's lesson)."""
         self.state.set(State.AWAITING_REPLY, turn_id)
         self._reply = asyncio.get_running_loop().create_future()
+        reply: str | None = None
+        voice_task: asyncio.Task[str | None] | None = (
+            asyncio.create_task(self._listen_reply(turn_id))
+            if self._listen_reply is not None
+            else None
+        )
         try:
-            reply = await asyncio.wait_for(self._reply, self.cfg.timeouts.follow_up_s)
+            if voice_task is None:
+                reply = await asyncio.wait_for(
+                    self._reply, self.cfg.timeouts.follow_up_s
+                )
+            else:
+                done, pending = await asyncio.wait(
+                    {self._reply, voice_task},
+                    timeout=self.cfg.timeouts.follow_up_s,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                for p in pending:
+                    p.cancel()
+                if self._reply in done and not self._reply.cancelled():
+                    reply = self._reply.result()
+                elif voice_task in done and not voice_task.cancelled():
+                    with contextlib.suppress(Exception):
+                        reply = voice_task.result()
         except TimeoutError:
             reply = None
+        finally:
+            if voice_task is not None:
+                voice_task.cancel()
+                with contextlib.suppress(BaseException):
+                    await voice_task
         self.state.set(State.THINKING, turn_id)
         return self.backend.resume(turn_id, reply)

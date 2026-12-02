@@ -45,7 +45,9 @@ class SarvamStt:
             silence_duration_ms=500,
         )
 
-    async def transcribe(self, frames, on_partial, preroll=None) -> SttResult:
+    async def transcribe(
+        self, frames, on_partial, preroll=None, *, no_speech_s: float | None = None
+    ) -> SttResult:
         if not self.breaker.allow():
             return SttResult(
                 None, "error"
@@ -59,7 +61,9 @@ class SarvamStt:
                 receiver = asyncio.create_task(self._receiver(ws, on_partial, spoken))
                 tasks = [sender, pinger, receiver]
                 try:
-                    return await self._wait(tasks, receiver, spoken)
+                    return await self._wait(
+                        tasks, receiver, spoken, no_speech_s=no_speech_s
+                    )
                 finally:
                     for t in tasks:
                         t.cancel()
@@ -74,14 +78,20 @@ class SarvamStt:
             return SttResult(None, "error")
 
     async def _wait(
-        self, tasks: list[asyncio.Task], receiver, spoken: asyncio.Event
+        self,
+        tasks: list[asyncio.Task],
+        receiver,
+        spoken: asyncio.Event,
+        *,
+        no_speech_s: float | None = None,
     ) -> SttResult:
         t = self.cfg.timeouts
+        wait_s = t.no_speech_s if no_speech_s is None else no_speech_s
         spoke = asyncio.create_task(spoken.wait())
         try:
             if not await self._race(
-                {spoke, receiver}, tasks, t.no_speech_s
-            ):  # 8 s for speech to start
+                {spoke, receiver}, tasks, wait_s
+            ):  # 8 s (or 15 s follow-up) for speech to start
                 return SttResult(None, "no_speech")
             if not await self._race({receiver}, tasks, t.hard_cap_s):  # 30 s hard cap
                 return SttResult(None, "hard_cap")

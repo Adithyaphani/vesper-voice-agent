@@ -14,24 +14,52 @@ from ..setup import LLAMA_ASSETS, run_setup
 DAEMON_UNIT = "vesperd.service"
 LLM_UNIT = "llama-server.service"
 
+_EVENT_COLORS = {
+    "state_changed": "\033[36m",
+    "wake_detected": "\033[35m",
+    "transcript_partial": "\033[90m",
+    "transcript_final": "\033[32m",
+    "token": "\033[37m",
+    "tool_started": "\033[33m",
+    "tool_finished": "\033[33m",
+    "ask_user": "\033[95m",
+    "answer": "\033[1;32m",
+    "error": "\033[1;31m",
+    "health": "\033[34m",
+    "trace": "\033[90m",
+}
+_RESET = "\033[0m"
+
+
+def _format_event(ev: dict, *, color: bool = False) -> str:
+    ev_type = ev["type"]
+    line = (
+        f"{ev['seq']:>5} {ev_type:<20} {ev.get('turn_id') or '-':<12} "
+        f"{json.dumps(ev['data'], ensure_ascii=False)}"
+    )
+    if color and ev_type in _EVENT_COLORS:
+        return f"{_EVENT_COLORS[ev_type]}{line}{_RESET}"
+    return line
+
 
 def _cfg_token():
     cfg = load_config()
     return cfg, Path(cfg.api.token_file).read_text().strip()
 
 
-async def tail(since: int | None):
+async def tail(since: int | None, turn_id: str | None = None):
     cfg, token = _cfg_token()
     url = f"ws://{cfg.api.host}:{cfg.api.port}/ws?token={token}" + (
         f"&since={since}" if since is not None else ""
     )
+    use_color = sys.stdout.isatty()
     try:
         async with websockets.connect(url) as ws:
             async for raw in ws:
                 ev = json.loads(raw)
-                print(
-                    f"{ev['seq']:>5} {ev['type']:<20} {ev.get('turn_id') or '-':<12} {json.dumps(ev['data'], ensure_ascii=False)}"
-                )
+                if turn_id is not None and ev.get("turn_id") != turn_id:
+                    continue
+                print(_format_event(ev, color=use_color))
     except websockets.ConnectionClosed as exc:
         print(f"disconnected ({exc.rcvd.code if exc.rcvd else 'closed'})")
 
@@ -112,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("tail")
     t.add_argument("--since", type=int)
+    t.add_argument("--turn", dest="turn_id", default=None, help="filter to one turn_id")
     s = sub.add_parser("say")
     s.add_argument("text", nargs="+")
     p = sub.add_parser("ptt")
@@ -148,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.cmd == "tail":
         try:
-            asyncio.run(tail(a.since))
+            asyncio.run(tail(a.since, turn_id=a.turn_id))
         except KeyboardInterrupt:
             pass
         return 0

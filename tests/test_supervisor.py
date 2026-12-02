@@ -78,3 +78,17 @@ async def test_second_turn_refused_while_busy(tmp_path):
     sup, *_ = make("hang", tmp_path)
     assert sup.start_text_turn("a") and not sup.start_text_turn("b")
     sup.cancel()
+
+
+async def test_ask_user_accepts_direct_voice_reply(tmp_path):
+    sup, _bus, sm, backend = make("ask", tmp_path, follow_up_s=1.0)
+
+    async def fake_voice_reply(turn_id: str) -> str | None:
+        await asyncio.sleep(0.02)
+        return "tomorrow at nine"
+
+    sup._listen_reply = fake_voice_reply
+    sup.start_text_turn("remind me")
+    await finish(sup)
+    assert backend.resumed_with == "tomorrow at nine"
+    assert sm.get() == "IDLE"

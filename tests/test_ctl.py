@@ -101,3 +101,11 @@ def test_ctl_setup_routes_arguments(monkeypatch):
             "install_systemd": True,
         },
     ]
+
+
+def test_ctl_format_event_plain_and_color():
+    ev = {"seq": 7, "type": "answer", "turn_id": "abc123", "data": {"text": "hi"}}
+    plain = ctl._format_event(ev, color=False)
+    colored = ctl._format_event(ev, color=True)
+    assert "answer" in plain and "abc123" in plain and "\033[" not in plain
+    assert "\033[" in colored and colored.endswith("\033[0m")

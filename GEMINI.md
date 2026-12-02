@@ -43,5 +43,6 @@ Reference docs:
 - **Make targets (`makefile`):** `make test`, `make lint`, `make fmt`, `make eval` (smoke), `make eval-agent` (live `--backend langchain`).
 - **D3 (Wake phrase):** Decided — `"hey vesper"` (`livekit-wakeword` ONNX model, threshold `0.5`, debounce `2.0 s`).
 - **D5 (Local model):** Provisional (`docs/adr/0001-local-model.md`) — `unsloth/Qwen3.5-9B-GGUF:Q4_K_M` via `llama-server --jinja -c 8192 --port 8080`, default `temperature = 0.2`.
+- **D6 (Popup mechanism):** Decided (`docs/adr/0002-popup.md`) — Option B: frameless PySide6 Qt window + KWin Window Rule, sharing one Qt process with `QSystemTrayIcon`.
 - **Eval scope:** Phase 2/3 eval cases are deferred until Phase 1 Gate **G1** passes.
 - **Manual test logs:** Save summaries/results of manual live-model checks and probes in `test_output/` (gitignored) with descriptive filenames.

@@ -141,3 +141,42 @@ class Session:
                     return SttResult(None, "no_speech")
             waiter.cancel()
         return await task
+
+    async def listen_for_reply(self, turn_id: str) -> str | None:
+        """Listen directly for a spoken follow-up to ask_user (no wake word needed)."""
+        wake_q = self.hub.get("wake")
+        if wake_q is not None:
+            drain(wake_q)
+        q = self.hub.subscribe("stt")
+        try:
+
+            def on_partial(text: str) -> None:
+                self.bus.emit(
+                    Event(
+                        type=EventType.PARTIAL,
+                        turn_id=turn_id,
+                        data={"text": text, "source": "cloud"},
+                    )
+                )
+
+            try:
+                result = await self.stt.transcribe(
+                    q, on_partial, None, no_speech_s=self.cfg.timeouts.follow_up_s
+                )
+            except TypeError:
+                result = await self.stt.transcribe(q, on_partial, None)
+            if result.text:
+                self.bus.emit(
+                    Event(
+                        type=EventType.FINAL,
+                        turn_id=turn_id,
+                        data={"text": result.text, "source": "cloud"},
+                    )
+                )
+                return result.text
+            return None
+        finally:
+            self.hub.unsubscribe("stt")
+            wake_q = self.hub.get("wake")
+            if wake_q is not None:
+                drain(wake_q)
