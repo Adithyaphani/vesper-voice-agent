@@ -34,7 +34,9 @@ CFG = SimpleNamespace(threshold=0.5, debounce_s=2.0, slow_ms=65, fast_ms=50)
 
 async def run_frames(n, state, model):
     q, hits = asyncio.Queue(), []
-    task = asyncio.create_task(wake_consumer(q, model, state, CFG, hits.append))
+    task = asyncio.create_task(
+        wake_consumer(q, model, state, CFG, lambda score, _buf: hits.append(score))
+    )
     for _ in range(n):
         q.put_nowait(np.zeros(1280, dtype=np.int16))
         await asyncio.sleep(0)

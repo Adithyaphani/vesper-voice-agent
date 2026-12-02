@@ -1,5 +1,7 @@
 import asyncio
 import logging
+from datetime import datetime
+from typing import Any
 
 from .audio.wake import drain
 from .logging import new_turn_id
@@ -13,11 +15,24 @@ class Session:
     """One listening session: trigger, cue, drain, STT, hand the text to the supervisor."""
 
     def __init__(
-        self, cfg, bus, state, hub, mic, stt, supervisor, cue, ptt_grace_s: float = 1.5
+        self,
+        cfg,
+        bus,
+        state,
+        hub,
+        mic,
+        stt,
+        supervisor,
+        cue,
+        ptt_grace_s: float = 1.5,
+        wake_logger: Any = None,
+        wake_stats: Any = None,
     ):
         self.cfg, self.bus, self.state, self.hub = cfg, bus, state, hub
         self.mic, self.stt, self.sup, self.cue = mic, stt, supervisor, cue
         self.ptt_grace_s = ptt_grace_s
+        self.wake_logger = wake_logger
+        self.wake_stats = wake_stats
         self._task: asyncio.Task | None = None
         self._ptt_open: asyncio.Event | None = None
 
@@ -26,8 +41,10 @@ class Session:
         return self._task is not None and not self._task.done()
 
     # --- triggers -------------------------------------------------------
-    def on_wake(self, score: float) -> None:
-        self._begin("wake", {"score": round(score, 3)})
+    def on_wake(self, score: float, audio: Any = None) -> None:
+        self._begin(
+            "wake", {"score": round(score, 3)}, wake_score=score, wake_audio=audio
+        )
 
     def on_ptt(self, action: str) -> None:
         listening = (
@@ -49,7 +66,14 @@ class Session:
         if self._task is not None and not self._task.done():
             self._task.cancel()
 
-    def _begin(self, source: str, data: dict) -> None:
+    def _begin(
+        self,
+        source: str,
+        data: dict,
+        *,
+        wake_score: float | None = None,
+        wake_audio: Any = None,
+    ) -> None:
         if self.state.get() != State.IDLE.value or self.busy:
             return  # a turn or session is already running
         turn_id = new_turn_id()
@@ -65,11 +89,21 @@ class Session:
                 },
             )
         )
-        self._task = asyncio.create_task(self._listen(turn_id, source))
+        self._task = asyncio.create_task(
+            self._listen(turn_id, source, wake_score=wake_score, wake_audio=wake_audio)
+        )
 
     # --- the sequence ---------------------------------------------------
-    async def _listen(self, turn_id: str, source: str) -> None:
+    async def _listen(
+        self,
+        turn_id: str,
+        source: str,
+        *,
+        wake_score: float | None = None,
+        wake_audio: Any = None,
+    ) -> None:
         q = None
+        outcome = "empty"
         try:
             preroll = None
             if source == "wake":
@@ -82,6 +116,7 @@ class Session:
             q = self.hub.subscribe("stt")
             result = await self._transcribe(q, preroll, turn_id, source)
             if result.text:
+                outcome = "transcript"
                 self.bus.emit(
                     Event(
                         type=EventType.FINAL,
@@ -92,6 +127,7 @@ class Session:
                 # Supervisor moves LISTENING -> THINKING and owns return to IDLE.
                 self.sup.start_text_turn(result.text, turn_id=turn_id)
             else:
+                outcome = "timeout" if result.reason == "no_speech" else "empty"
                 self.bus.emit(
                     error(turn_id, result.reason, "no usable speech", recoverable=True)
                 )
@@ -102,6 +138,24 @@ class Session:
             log.exception("session failed")
             self.bus.emit(error(turn_id, "internal", recoverable=True))
         finally:
+            if source == "wake" and self.wake_logger is not None:
+                record = {
+                    "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+                    "turn_id": turn_id,
+                    "score": round(float(wake_score or 0.0), 3),
+                    "threshold": self.cfg.wakeword.threshold,
+                    "stride": (
+                        self.wake_stats.stride if self.wake_stats is not None else 1
+                    ),
+                    "avg_ms": (
+                        round(self.wake_stats.avg_ms, 1)
+                        if self.wake_stats is not None
+                        else 0.0
+                    ),
+                    "outcome": outcome,
+                }
+                clip = wake_audio if self.cfg.wakeword.save_clips else None
+                self.wake_logger.submit(record, clip)
             if q is not None:
                 self.hub.unsubscribe("stt")
             wake_q = self.hub.get("wake")

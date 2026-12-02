@@ -55,12 +55,17 @@ async def wake_consumer(
     model: WakeWordModel,
     state: StateMachine,
     cfg: Wakeword,
-    on_wake: Callable[[float], Any],
+    on_wake: Callable[[float, np.ndarray], Any],
     stats: WakeStats | None = None,
+    *,
+    on_near_miss: Callable[[float, np.ndarray], Any] | None = None,
 ):
     stats = stats or WakeStats()
     loop = asyncio.get_running_loop()
-    window, last_wake, tick = deque(maxlen=WINDOW_FRAMES), 0.0, 0
+    window: deque[np.ndarray] = deque(maxlen=WINDOW_FRAMES)
+    last_wake, last_near_miss, tick = 0.0, 0.0, 0
+    near_miss_min = getattr(cfg, "near_miss_threshold", 0.3)
+    near_miss_interval = getattr(cfg, "near_miss_interval_s", 10.0)
     while True:
         frame = await queue.get()
         if state.get() != "IDLE":  # not our turn: discard and keep the window empty
@@ -77,10 +82,9 @@ async def wake_consumer(
         tick = (tick + 1) % stats.stride
         if tick:
             continue
+        buf = np.concatenate(window)
         t0 = time.monotonic()
-        scores = await loop.run_in_executor(
-            predict_pool, model.predict, np.concatenate(window)
-        )
+        scores = await loop.run_in_executor(predict_pool, model.predict, buf)
         ms = (time.monotonic() - t0) * 1000
         stats.scored += 1
         stats.avg_ms = 0.9 * stats.avg_ms + 0.1 * ms
@@ -98,7 +102,14 @@ async def wake_consumer(
         if score >= cfg.threshold and now - last_wake >= cfg.debounce_s:
             last_wake = now
             window.clear()
-            on_wake(score)
+            on_wake(score, buf)
+        elif (
+            on_near_miss is not None
+            and near_miss_min <= score < cfg.threshold
+            and now - last_near_miss >= near_miss_interval
+        ):
+            last_near_miss = now
+            on_near_miss(score, buf)
 
 
 def drain(queue, window=None):

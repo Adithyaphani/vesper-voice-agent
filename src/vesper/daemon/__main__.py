@@ -15,6 +15,7 @@ from ..audio.cue import Cue, generate_cue_wav
 from ..audio.hub import FrameHub
 from ..audio.mic import MicThread
 from ..audio.wake import WakeStats, drain, load_model, wake_consumer
+from ..audio.wakelog import WakeLogger
 from ..bus import EventBus
 from ..config import Config, load_config
 from ..eval.agent_backend import make_tools
@@ -32,6 +33,13 @@ MODEL_HEALTH_RETRY_S = 15.0
 MODEL_HEALTH_POLL_S = 60.0
 MIC_RETRY_DELAY_S = 2.0
 MIC_MAX_RETRIES = 5
+
+
+class _NoSignalServer(uvicorn.Server):
+    """Uvicorn server that leaves SIGTERM/SIGINT handling to the daemon's event loop."""
+
+    def install_signal_handlers(self) -> None:
+        return None
 
 
 class _UnavailableStt:
@@ -246,6 +254,7 @@ async def main(cfg: Config | None = None) -> None:
     db_path = cfg.state_dir / "checkpoints.sqlite"
     conn = await aiosqlite.connect(db_path)
     mic_sup: MicSupervisor | None = None
+    wake_logger: WakeLogger | None = None
     stt: Any = None
     session: Session | None = None
     supervisor: Supervisor | None = None
@@ -255,7 +264,10 @@ async def main(cfg: Config | None = None) -> None:
         tools = make_tools([])
         backend = LangChainBackend(cfg, tools, saver)
 
-        # 4. Supervisor, STT, cue, session
+        # 4. Supervisor, STT, cue, wake logger, session
+        wake_stats = WakeStats()
+        wake_logger = WakeLogger(cfg.wakeword.log_dir, keep=cfg.wakeword.max_clips)
+        wake_logger.start()
         supervisor = Supervisor(
             cfg,
             bus,
@@ -269,7 +281,18 @@ async def main(cfg: Config | None = None) -> None:
                 generate_cue_wav(cfg.wakeword.cue_wav)
         cue = Cue(cfg.wakeword.cue_wav)
         mic_sup = MicSupervisor(loop, hub, bus, device_index=cfg.device_index)
-        session = Session(cfg, bus, state, hub, mic_sup, stt, supervisor, cue)
+        session = Session(
+            cfg,
+            bus,
+            state,
+            hub,
+            mic_sup,
+            stt,
+            supervisor,
+            cue,
+            wake_logger=wake_logger,
+            wake_stats=wake_stats,
+        )
         supervisor._listen_reply = session.listen_for_reply
 
         # 5. Load wake model (if installed) and start mic thread
@@ -311,14 +334,11 @@ async def main(cfg: Config | None = None) -> None:
             on_ptt=session.on_ptt,
             on_cancel=session.cancel,
         )
-        server = uvicorn.Server(
+        server = _NoSignalServer(
             uvicorn.Config(
                 app, host=cfg.api.host, port=cfg.api.port, log_level="warning"
             )
         )
-        server.install_signal_handlers = lambda: None
-
-        wake_stats = WakeStats()
 
         async with asyncio.TaskGroup() as tg:
             health_task = tg.create_task(_model_health_loop(cfg, bus, shutdown))
@@ -331,6 +351,11 @@ async def main(cfg: Config | None = None) -> None:
                         cfg.wakeword,
                         session.on_wake,
                         wake_stats,
+                        on_near_miss=(
+                            wake_logger.submit_near_miss
+                            if cfg.wakeword.save_clips
+                            else None
+                        ),
                     )
                 )
                 if wake_model is not None
@@ -366,6 +391,8 @@ async def main(cfg: Config | None = None) -> None:
                     await asyncio.wait_for(supervisor._task, timeout=2.0)
         if mic_sup is not None:
             mic_sup.stop()
+        if wake_logger is not None:
+            wake_logger.stop()
         if stt is not None:
             await _close_stt(stt)
         with contextlib.suppress(Exception):

@@ -20,6 +20,9 @@ class Wakeword(BaseModel):
     save_clips: bool = True
     log_dir: Path = Path("~/.local/state/vesper/wake")
     cue_wav: Path = Path("~/.local/share/vesper/cue.wav")
+    near_miss_threshold: float = 0.3
+    near_miss_interval_s: float = 10.0
+    max_clips: int = 300
 
 
 class Llm(BaseModel):
