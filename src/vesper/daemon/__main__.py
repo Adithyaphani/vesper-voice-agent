@@ -179,6 +179,31 @@ async def _model_health_loop(
             await asyncio.wait_for(shutdown.wait(), timeout=delay)
 
 
+async def _wake_stats_loop(
+    stats: WakeStats, shutdown: asyncio.Event, interval_s: float = 60.0
+) -> None:
+    while not shutdown.is_set():
+        with contextlib.suppress(TimeoutError):
+            await asyncio.wait_for(shutdown.wait(), timeout=interval_s)
+        if shutdown.is_set():
+            break
+        log.info(
+            "wake stats: avg_ms=%.1f stride=%d scored=%d skipped=%d",
+            stats.avg_ms,
+            stats.stride,
+            stats.scored,
+            stats.skipped,
+            extra={
+                "data": {
+                    "avg_ms": round(stats.avg_ms, 1),
+                    "stride": stats.stride,
+                    "scored": stats.scored,
+                    "skipped": stats.skipped,
+                }
+            },
+        )
+
+
 async def recover_pending_threads(
     backend: Any, bus: EventBus, max_passes: int = 3
 ) -> list[str]:
@@ -237,6 +262,7 @@ async def main(cfg: Config | None = None) -> None:
     ensure_loopback(cfg.api.host)
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
     setup_logging(str(cfg.state_dir / "daemon.jsonl"))
+    logging.getLogger("httpx").setLevel(logging.WARNING)
 
     loop = asyncio.get_running_loop()
     shutdown = asyncio.Event()
@@ -342,6 +368,7 @@ async def main(cfg: Config | None = None) -> None:
 
         async with asyncio.TaskGroup() as tg:
             health_task = tg.create_task(_model_health_loop(cfg, bus, shutdown))
+            stats_task = tg.create_task(_wake_stats_loop(wake_stats, shutdown))
             wake_task = (
                 tg.create_task(
                     wake_consumer(
@@ -374,6 +401,7 @@ async def main(cfg: Config | None = None) -> None:
                 if wake_task is not None:
                     wake_task.cancel()
                 health_task.cancel()
+                stats_task.cancel()
 
             tg.create_task(_serve_and_stop())
             tg.create_task(_watch_shutdown())

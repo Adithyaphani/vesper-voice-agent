@@ -7,6 +7,7 @@ from .audio.wake import drain
 from .logging import new_turn_id
 from .protocol import Event, EventType, State, error
 from .stt.base import SttResult
+from .trace import Trace
 
 log = logging.getLogger(__name__)
 
@@ -77,6 +78,8 @@ class Session:
         if self.state.get() != State.IDLE.value or self.busy:
             return  # a turn or session is already running
         turn_id = new_turn_id()
+        trace = Trace(turn_id)
+        trace.mark("wake")
         self.state.set(State.LISTENING, turn_id, reason=source)
         self.bus.emit(
             Event(
@@ -90,7 +93,13 @@ class Session:
             )
         )
         self._task = asyncio.create_task(
-            self._listen(turn_id, source, wake_score=wake_score, wake_audio=wake_audio)
+            self._listen(
+                turn_id,
+                source,
+                trace=trace,
+                wake_score=wake_score,
+                wake_audio=wake_audio,
+            )
         )
 
     # --- the sequence ---------------------------------------------------
@@ -99,6 +108,7 @@ class Session:
         turn_id: str,
         source: str,
         *,
+        trace: Trace | None = None,
         wake_score: float | None = None,
         wake_audio: Any = None,
     ) -> None:
@@ -108,15 +118,19 @@ class Session:
             preroll = None
             if source == "wake":
                 await self.cue.play()  # chime ends first, so cue is never transcribed
+                if trace is not None:
+                    trace.mark("cue_end")
                 wake_q = self.hub.get("wake")
                 if wake_q is not None:
                     drain(wake_q)  # and the wake phrase itself is never sent
             elif self.mic is not None:
                 preroll = self.mic.preroll()  # push-to-talk keeps the first syllable
             q = self.hub.subscribe("stt")
-            result = await self._transcribe(q, preroll, turn_id, source)
+            result = await self._transcribe(q, preroll, turn_id, source, trace=trace)
             if result.text:
                 outcome = "transcript"
+                if trace is not None:
+                    trace.mark("final_transcript")
                 self.bus.emit(
                     Event(
                         type=EventType.FINAL,
@@ -125,7 +139,7 @@ class Session:
                     )
                 )
                 # Supervisor moves LISTENING -> THINKING and owns return to IDLE.
-                self.sup.start_text_turn(result.text, turn_id=turn_id)
+                self.sup.start_text_turn(result.text, turn_id=turn_id, trace=trace)
             else:
                 outcome = "timeout" if result.reason == "no_speech" else "empty"
                 self.bus.emit(
@@ -165,7 +179,9 @@ class Session:
             if not self.sup.busy:  # a turn only exists when we had text
                 self.state.force_idle(turn_id)
 
-    async def _transcribe(self, q, preroll, turn_id: str, source: str):
+    async def _transcribe(
+        self, q, preroll, turn_id: str, source: str, *, trace: Trace | None = None
+    ):
         def on_partial(text: str) -> None:
             self.bus.emit(
                 Event(
@@ -175,7 +191,13 @@ class Session:
                 )
             )
 
-        task = asyncio.create_task(self.stt.transcribe(q, on_partial, preroll))
+        async def _call_stt():
+            try:
+                return await self.stt.transcribe(q, on_partial, preroll, trace=trace)
+            except TypeError:
+                return await self.stt.transcribe(q, on_partial, preroll)
+
+        task = asyncio.create_task(_call_stt())
         if source == "ptt" and self._ptt_open is not None:
             waiter = asyncio.create_task(self._ptt_open.wait())
             done, _ = await asyncio.wait(

@@ -35,7 +35,9 @@ class Supervisor:
     def busy(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    def start_text_turn(self, text: str, turn_id: str | None = None) -> bool:
+    def start_text_turn(
+        self, text: str, turn_id: str | None = None, trace: Trace | None = None
+    ) -> bool:
         """Typed input or an STT result. Returns False if a turn is already running."""
         if self.busy:
             return False
@@ -44,7 +46,9 @@ class Supervisor:
         else:
             self.turn_id = turn_id
             turn_id_var.set(turn_id)
-        self._task = asyncio.create_task(self._run_turn(self.turn_id, text))
+        self._task = asyncio.create_task(
+            self._run_turn(self.turn_id, text, trace=trace)
+        )
         return True
 
     def reply(self, text: str) -> None:
@@ -55,8 +59,10 @@ class Supervisor:
         if self._task:
             self._task.cancel()
 
-    async def _run_turn(self, turn_id: str, text: str) -> None:
-        trace = Trace(turn_id)
+    async def _run_turn(
+        self, turn_id: str, text: str, trace: Trace | None = None
+    ) -> None:
+        trace = trace or Trace(turn_id)
         try:
             async with asyncio.timeout(self.cfg.timeouts.turn_s):
                 self.state.set(State.THINKING, turn_id)
@@ -100,6 +106,8 @@ class Supervisor:
             ev.turn_id = turn_id
             if ev.type is EventType.TOKEN and "first_token" not in trace.marks:
                 trace.mark("first_token")
+            if ev.type is EventType.ANSWER:
+                trace.mark("answer")
             if ev.type is EventType.ASK_USER:
                 question = ev.data["question"]
                 ev.data.setdefault("timeout", self.cfg.timeouts.follow_up_s)

@@ -46,7 +46,13 @@ class SarvamStt:
         )
 
     async def transcribe(
-        self, frames, on_partial, preroll=None, *, no_speech_s: float | None = None
+        self,
+        frames,
+        on_partial,
+        preroll=None,
+        *,
+        no_speech_s: float | None = None,
+        trace=None,
     ) -> SttResult:
         if not self.breaker.allow():
             return SttResult(
@@ -56,9 +62,13 @@ class SarvamStt:
         sent: list[bytes] = []  # buffered for replay (6.3)
         try:
             async with self._open() as ws:
+                if trace is not None:
+                    trace.mark("ws_open")
                 sender = asyncio.create_task(self._sender(ws, frames, preroll, sent))
                 pinger = asyncio.create_task(self._pinger(ws))
-                receiver = asyncio.create_task(self._receiver(ws, on_partial, spoken))
+                receiver = asyncio.create_task(
+                    self._receiver(ws, on_partial, spoken, trace=trace)
+                )
                 tasks = [sender, pinger, receiver]
                 try:
                     return await self._wait(
@@ -128,10 +138,15 @@ class SarvamStt:
             await asyncio.sleep(5)  # 5 s; no pings means a 1008 close at 60 s
             await ws.send_realtime_ping(RealtimePing())
 
-    async def _receiver(self, ws, on_parital, spoken: asyncio.Event):
+    async def _receiver(self, ws, on_parital, spoken: asyncio.Event, *, trace=None):
         async for ev in ws:
             if ev.event == "vad.speech_start":
+                if trace is not None and "speech_start" not in trace.marks:
+                    trace.mark("speech_start")
                 spoken.set()
+            elif ev.event == "vad.speech_end":
+                if trace is not None:
+                    trace.mark("speech_end")
             elif ev.event == "transcript.partial":
                 on_parital(ev.text)
             elif ev.event == "transcript.final":

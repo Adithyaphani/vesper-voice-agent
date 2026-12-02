@@ -225,3 +225,126 @@ async def test_session_cancel_returns_idle(tmp_path):
         e.type is EventType.ERROR and e.data["code"] == "cancelled"
         for e in bus._history
     )
+
+
+async def test_voice_session_records_all_ten_trace_marks(tmp_path, monkeypatch):
+    import json
+    from types import SimpleNamespace
+
+    from vesper.stt.sarvam import SarvamStt
+    from vesper.trace import summarize
+
+    monkeypatch.setenv("SARVAM_API_KEY", "test-key")
+    cfg = Config(state_dir=tmp_path)
+    bus = EventBus()
+    sm = StateMachine(bus)
+    hub = FrameHub()
+    wake_q = hub.subscribe("wake")
+    stt = SarvamStt(cfg)
+
+    class ScriptedWs:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def send_realtime_audio_input(self, _payload):
+            return None
+
+        async def send_realtime_ping(self, _payload):
+            return None
+
+        def __aiter__(self):
+            events = [
+                SimpleNamespace(event="vad.speech_start", text=None),
+                SimpleNamespace(event="transcript.partial", text="what"),
+                SimpleNamespace(event="vad.speech_end", text=None),
+                SimpleNamespace(event="transcript.final", text="what time is it"),
+            ]
+            self._it = iter(events)
+            return self
+
+        async def __anext__(self):
+            try:
+                await asyncio.sleep(0)
+                return next(self._it)
+            except StopIteration as exc:
+                raise StopAsyncIteration from exc
+
+    stt._open = lambda: ScriptedWs()  # type: ignore[method-assign]
+    sup = Supervisor(
+        cfg, bus, sm, FakeBackend("answer"), on_before_idle=lambda: drain(wake_q)
+    )
+    session = Session(cfg, bus, sm, hub, FakeMic(), stt, sup, FakeCue())
+
+    session.on_wake(0.88)
+    assert session._task is not None
+    await asyncio.wait_for(session._task, 5)
+    assert sup._task is not None
+    await asyncio.wait_for(sup._task, 5)
+
+    trace_ev = next(e for e in bus._history if e.type is EventType.TRACE)
+    expected = {
+        "wake",
+        "cue_end",
+        "ws_open",
+        "speech_start",
+        "speech_end",
+        "final_transcript",
+        "agent_start",
+        "first_token",
+        "answer",
+        "turn_end",
+    }
+    assert expected.issubset(trace_ev.data["marks"].keys())
+    rows = (tmp_path / "trace.jsonl").read_text(encoding="utf-8").splitlines()
+    assert len(rows) == 1 and expected.issubset(json.loads(rows[0]).keys())
+    summary = summarize(str(tmp_path / "trace.jsonl"))
+    assert "final_transcript" in summary and "answer" in summary
+
+
+async def test_wake_consumer_switches_to_stride_2_under_slow_predict():
+    import time
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from vesper.audio.wake import WINDOW_FRAMES, WakeStats, wake_consumer
+
+    class SlowModel:
+        def __init__(self):
+            self.calls = 0
+
+        def predict(self, _audio):
+            self.calls += 1
+            time.sleep(0.025)
+            return {"hey_vesper": 0.9 if self.calls >= 2 else 0.0}
+
+    class Idle:
+        def get(self):
+            return "IDLE"
+
+    cfg = SimpleNamespace(
+        threshold=0.5,
+        debounce_s=2.0,
+        slow_ms=10.0,  # low threshold so 25 ms predict reliably triggers stride=2
+        fast_ms=5.0,
+    )
+    stats = WakeStats()
+    stats.avg_ms = 12.0
+    q: asyncio.Queue = asyncio.Queue(maxsize=50)
+    hits: list[float] = []
+    task = asyncio.create_task(
+        wake_consumer(q, SlowModel(), Idle(), cfg, lambda s, _b: hits.append(s), stats)
+    )
+    for _ in range(WINDOW_FRAMES + 16):
+        q.put_nowait(np.zeros(1280, dtype=np.int16))
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.15)
+    task.cancel()
+
+    assert stats.stride == 2
+    assert stats.skipped > 0
+    assert len(hits) == 1
+    assert q.empty()
