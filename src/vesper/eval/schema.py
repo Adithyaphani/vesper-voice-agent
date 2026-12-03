@@ -1,7 +1,7 @@
 # src/vesper/eval/schema.py
 from typing import Any, Protocol
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class Expect(BaseModel):
@@ -14,6 +14,7 @@ class Expect(BaseModel):
     final_state: str | None = None
     next_turn_ok: bool | None = None
     thread_parked: bool | None = None
+    answer_non_empty: bool | None = None
 
 
 class Case(BaseModel):
@@ -21,6 +22,8 @@ class Case(BaseModel):
     category: str
     tags: list[str] = Field(default_factory=list)
     skip: str | None = None  # e.g. "until phase 2"
+    repeat: int = 1
+    min_pass: int | None = None  # None means = repeat
     input: dict[str, Any]  # {text: ...} or {audio: path}
     context: dict[str, Any] = Field(default_factory=dict)
     script: list[dict[str, Any]] = Field(
@@ -32,6 +35,20 @@ class Case(BaseModel):
         default_factory=list
     )  # tool names that must not be called
 
+    @model_validator(mode="after")
+    def _validate_repeat(self) -> "Case":
+        if self.repeat < 1:
+            raise ValueError(f"repeat must be >= 1, got {self.repeat}")
+        if self.min_pass is not None and not (1 <= self.min_pass <= self.repeat):
+            raise ValueError(
+                f"min_pass must satisfy 1 <= min_pass <= repeat ({self.repeat}), got {self.min_pass}"
+            )
+        return self
+
+    @property
+    def required_passes(self) -> int:
+        return self.repeat if self.min_pass is None else self.min_pass
+
 
 class TurnResult(BaseModel):
     route: str | None = None
@@ -41,6 +58,7 @@ class TurnResult(BaseModel):
     final_state: str | None = None
     next_turn_ok: bool | None = None
     thread_parked: bool | None = None
+    answer: str | None = None
     side_effects: list[str] = Field(
         default_factory=list
     )  # action ids that really happened

@@ -36,7 +36,11 @@ class Supervisor:
         return self._task is not None and not self._task.done()
 
     def start_text_turn(
-        self, text: str, turn_id: str | None = None, trace: Trace | None = None
+        self,
+        text: str,
+        turn_id: str | None = None,
+        trace: Trace | None = None,
+        source: str = "typed",
     ) -> bool:
         """Typed input or an STT result. Returns False if a turn is already running."""
         if self.busy:
@@ -47,7 +51,7 @@ class Supervisor:
             self.turn_id = turn_id
             turn_id_var.set(turn_id)
         self._task = asyncio.create_task(
-            self._run_turn(self.turn_id, text, trace=trace)
+            self._run_turn(self.turn_id, text, trace=trace, source=source)
         )
         return True
 
@@ -60,35 +64,53 @@ class Supervisor:
             self._task.cancel()
 
     async def _run_turn(
-        self, turn_id: str, text: str, trace: Trace | None = None
+        self,
+        turn_id: str,
+        text: str,
+        trace: Trace | None = None,
+        source: str = "typed",
     ) -> None:
-        trace = trace or Trace(turn_id)
+        trace = trace or Trace(turn_id, source=source)
+        got_answer = False
+        await_total_ms = 0
+        ask_count = 0
         try:
             async with asyncio.timeout(self.cfg.timeouts.turn_s):
                 self.state.set(State.THINKING, turn_id)
                 trace.mark("agent_start")
                 stream = self.backend.run(turn_id, text)
                 while True:
-                    question = await self._drain(stream, turn_id, trace)
+                    question, had_answer = await self._drain(stream, turn_id, trace)
+                    got_answer = got_answer or had_answer
                     if question is None:
                         break
-                    stream = await self._ask(turn_id, question)
+                    ask_count += 1
+                    stream, wait_ms = await self._ask(turn_id, question, trace)
+                    await_total_ms += wait_ms
+            trace.meta["outcome"] = "answer" if got_answer else "error"
         except asyncio.CancelledError:
+            trace.meta["outcome"] = "cancelled"
             self.bus.emit(error(turn_id, "cancelled", recoverable=True))
             raise
         except TimeoutError:
+            trace.meta["outcome"] = "error"
             self.bus.emit(error(turn_id, "turn_timeout", recoverable=True))
         except Exception:
+            trace.meta["outcome"] = "error"
             # the stack trace goes to the log, not the client,
             # Exception is automatically fetched by the method by looking at the exec info
             # and logged along with the message passed
             log.exception("turn failed")
             self.bus.emit(error(turn_id, "internal", recoverable=True))
         finally:
+            if ask_count > 1:
+                trace.marks["await_total_ms"] = await_total_ms
             trace.mark("turn_end")
             self.bus.emit(
                 Event(
-                    type=EventType.TRACE, turn_id=turn_id, data={"marks": trace.marks}
+                    type=EventType.TRACE,
+                    turn_id=turn_id,
+                    data={"marks": trace.marks, "meta": trace.meta},
                 )
             )
             trace.dump(str(self.cfg.state_dir / "trace.jsonl"))
@@ -99,24 +121,32 @@ class Supervisor:
 
     async def _drain(
         self, stream: AsyncIterator[Event], turn_id, trace: Trace
-    ) -> str | None:
-        """Forward events. Returns the question text if the agent paused for ask_user."""
+    ) -> tuple[str | None, bool]:
+        """Forward events. Returns (question_text, got_answer)."""
         question = None
+        got_answer = False
         async for ev in stream:
             ev.turn_id = turn_id
             if ev.type is EventType.TOKEN and "first_token" not in trace.marks:
                 trace.mark("first_token")
+            if ev.type is EventType.TOOL_STARTED:
+                tool_name = ev.data.get("tool")
+                if tool_name:
+                    trace.meta["tools"].append(tool_name)
             if ev.type is EventType.ANSWER:
                 trace.mark("answer")
+                got_answer = True
             if ev.type is EventType.ASK_USER:
                 question = ev.data["question"]
+                trace.meta["asked"] = True
                 ev.data.setdefault("timeout", self.cfg.timeouts.follow_up_s)
             self.bus.emit(ev)
-        return question
+        return question, got_answer
 
-    async def _ask(self, turn_id, question):
+    async def _ask(self, turn_id, question, trace: Trace | None = None):
         """Wait for a spoken or typed reply, then resume. A timeout still resumes (v1's lesson)."""
         self.state.set(State.AWAITING_REPLY, turn_id)
+        start_ms = trace.mark("await_start") if trace is not None else 0
         self._reply = asyncio.get_running_loop().create_future()
         reply: str | None = None
         voice_task: asyncio.Task[str | None] | None = (
@@ -149,5 +179,6 @@ class Supervisor:
                 voice_task.cancel()
                 with contextlib.suppress(BaseException):
                     await voice_task
+            end_ms = trace.mark("await_end") if trace is not None else 0
         self.state.set(State.THINKING, turn_id)
-        return self.backend.resume(turn_id, reply)
+        return self.backend.resume(turn_id, reply), max(0, end_ms - start_ms)

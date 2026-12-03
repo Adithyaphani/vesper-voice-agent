@@ -139,7 +139,10 @@ def _handle(
         if state.get() == State.AWAITING_REPLY.value:
             supervisor.reply(text)  # a typed line answers the pending question
         else:
-            supervisor.start_text_turn(text)
+            source = cmd.data.get("source", "typed")
+            if source not in ("typed", "eval"):
+                source = "typed"
+            supervisor.start_text_turn(text, source=source)
     elif cmd.type is CommandType.CANCEL_TURN:
         supervisor.cancel()
         if on_cancel is not None:

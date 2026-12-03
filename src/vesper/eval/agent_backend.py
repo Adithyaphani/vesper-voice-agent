@@ -14,6 +14,7 @@ Script steps a case may use:
 
 import contextlib
 import tempfile
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -96,8 +97,9 @@ class _CaseRun:
             ScriptedModel(script=script) if script is not None else None
         )  # None = the real model
         self.conn = self.backend = None
-        self.turn_id = case.id
+        self.turn_id = f"{case.id}-{uuid.uuid4().hex[:8]}"
         self.events: list = []
+        self.last_answer: str | None = None
 
     async def open(self) -> None:
         self.conn = await aiosqlite.connect(self.db)
@@ -118,6 +120,8 @@ class _CaseRun:
     async def _collect(self, stream) -> None:
         self.events = await collect(stream)
         for ev in self.events:
+            if ev.type is T.ANSWER:
+                self.last_answer = str(ev.data.get("text", ""))
             if ev.type is T.ERROR and ev.data.get("code") == "model_unavailable":
                 raise RuntimeError(
                     "model_unavailable: is llama-server running?"
@@ -152,7 +156,10 @@ class _CaseRun:
                 await self.close()
                 await self.open()
                 for tid in await self.backend.pending_threads():  # start-up recovery
-                    await self._collect(self.backend.resume(tid, None))
+                    for _ in range(MAX_TIMEOUT_RESUMES):
+                        if await self.backend.pending_question(tid) is None:
+                            break
+                        await self._collect(self.backend.resume(tid, None))
             else:
                 raise ValueError(f"unknown script step: {step}")
         # What the supervisor does when nobody answers in time.
@@ -161,13 +168,18 @@ class _CaseRun:
                 break
             await self._collect(self.backend.resume(self.turn_id, None))
         parked = await self._pending()
+        answer = self.last_answer
+        next_ok = (
+            await self._next_turn_ok()
+            if self.case.expect.next_turn_ok is not None
+            else None
+        )
         return TurnResult(
             tool_calls=await self._tool_calls(),
             final_state="AWAITING_REPLY" if parked else "IDLE",
             thread_parked=parked,
-            next_turn_ok=await self._next_turn_ok()
-            if self.case.expect.next_turn_ok is not None
-            else None,
+            next_turn_ok=next_ok,
+            answer=answer,
             side_effects=list(self.effects),
         )
 

@@ -150,3 +150,36 @@ async def test_clock_context_is_accepted():
         expect={"final_state": "IDLE"},
     )
     assert (await run(c))[1] == []
+
+
+async def test_empty_answer_uses_tool_result_fallback():
+    c = case(
+        input={"text": "remind me tomorrow at 9 am to call Ravi"},
+        context={
+            "model_script": [
+                'tool:set_reminder:{"when":"2026-12-05T09:00+05:30","text":"call Ravi"}',
+                "say:",
+            ]
+        },
+        expect={
+            "answer_non_empty": True,
+            "final_state": "IDLE",
+            "thread_parked": False,
+        },
+    )
+    turn, problems = await run(c)
+    assert problems == []
+    assert turn.answer and "call Ravi" in turn.answer
+
+
+async def test_bounded_recovery_unparks_second_ask_after_restart():
+    c = case(
+        context={
+            "model_script": ["ask:When?", "ask:When exactly?", "say:I need a time."]
+        },
+        script=[{"expect_event": "ask_user"}, {"restart_daemon": True}],
+        expect={"thread_parked": False, "final_state": "IDLE"},
+    )
+    turn, problems = await run(c)
+    assert problems == []
+    assert turn.answer == "I need a time."

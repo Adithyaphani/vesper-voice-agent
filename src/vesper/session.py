@@ -78,7 +78,7 @@ class Session:
         if self.state.get() != State.IDLE.value or self.busy:
             return  # a turn or session is already running
         turn_id = new_turn_id()
-        trace = Trace(turn_id)
+        trace = Trace(turn_id, source=source)
         trace.mark("wake")
         self.state.set(State.LISTENING, turn_id, reason=source)
         self.bus.emit(
@@ -114,6 +114,8 @@ class Session:
     ) -> None:
         q = None
         outcome = "empty"
+        trace_outcome = "error"
+        handed_off = False
         try:
             preroll = None
             if source == "wake":
@@ -139,19 +141,28 @@ class Session:
                     )
                 )
                 # Supervisor moves LISTENING -> THINKING and owns return to IDLE.
-                self.sup.start_text_turn(result.text, turn_id=turn_id, trace=trace)
+                handed_off = bool(
+                    self.sup.start_text_turn(result.text, turn_id=turn_id, trace=trace)
+                )
             else:
                 outcome = "timeout" if result.reason == "no_speech" else "empty"
+                trace_outcome = "no_speech" if result.reason == "no_speech" else "error"
                 self.bus.emit(
                     error(turn_id, result.reason, "no usable speech", recoverable=True)
                 )
         except asyncio.CancelledError:
+            trace_outcome = "cancelled"
             self.bus.emit(error(turn_id, "cancelled", recoverable=True))
             raise
         except Exception:
+            trace_outcome = "error"
             log.exception("session failed")
             self.bus.emit(error(turn_id, "internal", recoverable=True))
         finally:
+            if trace is not None and not handed_off:
+                trace.meta["outcome"] = trace_outcome
+                trace.mark("turn_end")
+                trace.dump(str(self.cfg.state_dir / "trace.jsonl"))
             if source == "wake" and self.wake_logger is not None:
                 record = {
                     "ts": datetime.now().astimezone().isoformat(timespec="seconds"),

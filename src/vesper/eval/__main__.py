@@ -6,7 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from .agent_backend import AgentEvalBackend
-from .runner import load_cases, run_suite
+from .runner import format_result, load_cases, run_suite
 from .schema import Case, TurnResult
 
 
@@ -35,8 +35,9 @@ def main() -> int:
     )
     by_status = Counter(status for _, status, _ in results)
     for case, status, note in results:
-        if status in ("fail", "error"):
-            print(f"{status.upper():5} {case.id}: {note}")
+        line = format_result(case, status, note)
+        if line is not None:
+            print(line)
     by_cat = Counter((case.category, status) for case, status, _ in results)
     print(
         f"\n{len(results)} cases: "

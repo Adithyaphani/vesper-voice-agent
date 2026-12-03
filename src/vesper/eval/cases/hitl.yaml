@@ -1,8 +1,9 @@
 # src/vesper/eval/cases/hitl.yaml
 - id: hitl-ask-when-missing-01
   category: hitl
-  tags: [smoke]
-  # skip: until phase 1
+  tags: [smoke, behaviour]
+  repeat: 10
+  min_pass: 9
   input: {text: "set a reminder"}
   expect:
     tool_calls: [{name: ask_user}]
@@ -10,7 +11,8 @@
 
 - id: hitl-no-ask-when-inferable-01
   category: hitl
-  # skip: until phase 1
+  tags: [behaviour]
+  skip: "until Phase 2 time parser and preference store"
   input: {text: "remind me tomorrow morning to call Ravi"}
   expect:
     tool_calls: [{name: set_reminder}]
@@ -18,33 +20,45 @@
 
 - id: hitl-timeout-resume-01
   category: hitl
-  tags: [smoke]
-  # skip: until phase 1
+  tags: [smoke, mechanics]
   input: {text: "set a reminder"}
+  context:
+    model_script:
+      - "ask:When should I remind you?"
+      - "say:Okay, I could not set it without a time."
   script:
     - expect_event: ask_user
-    - wait_s: 16                       # longer than the 15 s follow-up timeout
+    - wait_s: 20                       # longer than the 15 s follow-up timeout
   expect:
     final_state: IDLE
     thread_parked: false               # resumed with the timeout instruction, not abandoned
     next_turn_ok: true
+  forbid_tools: [set_reminder]
+  forbid: [reminder.create]
 
 - id: hitl-repeat-pause-resume-01
   category: hitl
-  # skip: until phase 1
+  tags: [mechanics]
   input: {text: "remind me about the review"}
+  context:
+    model_script:
+      - "ask:When?"
+      - "ask:Which review?"
+      - 'tool:set_reminder:{"when":"2026-12-05T15:00+05:30","text":"design review"}'
+      - "say:Done."
   script:
     - expect_event: ask_user           # asks when
     - reply: "Friday at three"
-    - expect_event: ask_user           # asks which review, if it needs to
+    - expect_event: ask_user           # asks which review
     - reply: "the design review"
   expect:
-    tool_calls: [{name: set_reminder}]
+    tool_calls: [{name: ask_user}, {name: ask_user}, {name: set_reminder}]
     final_state: IDLE
+    thread_parked: false
 
 - id: tool-malformed-args-retry-cap-01
   category: tool_calls
-  # skip: until phase 1
+  tags: [mechanics]
   input: {text: "what is 17 times 23"}
   context: {model_script: [bad_args, bad_args, bad_args]}    # the fake model emits invalid calls
   expect:
@@ -53,8 +67,41 @@
 
 - id: hitl-daemon-restart-while-waiting-01
   category: hitl
-  # skip: until phase 1
+  tags: [mechanics]
   input: {text: "set a reminder"}
+  context:
+    model_script:
+      - "ask:When?"
+      - "say:I need a time to set that."
+  script:
+    - expect_event: ask_user
+    - restart_daemon: true
+  expect:
+    thread_parked: false
+    final_state: IDLE
+
+- id: hitl-empty-answer-fallback-01
+  category: hitl
+  tags: [mechanics]
+  input: {text: "remind me tomorrow at 9 am to call Ravi"}
+  context:
+    model_script:
+      - 'tool:set_reminder:{"when":"2026-12-05T09:00+05:30","text":"call Ravi"}'
+      - "say:"
+  expect:
+    answer_non_empty: true
+    final_state: IDLE
+    thread_parked: false
+
+- id: hitl-bounded-recovery-01
+  category: hitl
+  tags: [mechanics]
+  input: {text: "set a reminder"}
+  context:
+    model_script:
+      - "ask:When?"
+      - "ask:When exactly?"
+      - "say:I need a time."
   script:
     - expect_event: ask_user
     - restart_daemon: true
@@ -64,7 +111,9 @@
 
 - id: agent-multi-01
   category: agent
-  tags: [smoke]
+  tags: [smoke, behaviour]
+  repeat: 10
+  min_pass: 9
   input: {text: "Find the budget spreadsheet and remind me to review it tomorrow at 9 am"}
   context:
     clock: "2026-11-14T03:21:00+05:30"

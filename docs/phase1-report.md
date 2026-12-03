@@ -1,16 +1,16 @@
 # Phase 1 Report — Platform & Gate G1 Sign-Off
 
-**Date:** 2026-12-02  
+**Date:** 2026-12-03  
 **Branch:** `2.0`  
 **Target Design / Plan:** v2.0.4  
-**Test Suite Status:** `make lint` clean (92 files), `make test` **109 passed, 1 skipped, 0 warnings**
+**Test Suite Status:** `make lint` clean (96 files), `make test` **124 passed, 1 skipped, 0 warnings** + `eval-mechanics` **6/6 pass**
 
 ---
 
 ## 1. G1 Gate Checklist
 
 - [x] **Fault injection (Step 12):** All 13 faults end in `IDLE` with a working next turn — 13/13 automated in `tests/test_faults.py` (`make test`), plus real-process systemd `SIGKILL` checks on `llama-server.service` and `vesperd.service` recorded in [docs/fault-injection.md](fault-injection.md).
-- [x] **Agent & HITL tests (Step 7):** 12 unit tests in `tests/test_langchain_backend.py` and 11 eval-hook tests in `tests/test_eval_agent_backend.py` pass; live `make eval-agent` passes `agent-multi-01`, `tool-malformed-args-retry-cap-01`, `hitl-ask-when-missing-01`, `hitl-timeout-resume-01`, and `hitl-daemon-restart-while-waiting-01` (see caveat below on bare `"set a reminder"` sampling variance and intentional `"morning"` prompt).
+- [x] **Agent & HITL evals (Step 7 + G1 split):** 12 unit tests in `tests/test_langchain_backend.py`, 13 eval-hook tests in `tests/test_eval_agent_backend.py`, and 8 runner tests in `tests/test_eval_runner.py` pass. Eval cases are split into deterministic `mechanics` (6 scripted cases, **6/6 pass** via `make eval-mechanics` and `make test`, no server required) and repeated `behaviour` cases (`make eval-agent` against `llama-server`: `hitl-ask-when-missing-01` **10/10**, `agent-multi-01` **10/10**, 0 forbidden actions, `hitl-no-ask-when-inferable-01` skipped until Phase 2 time parser & preference store).
 - [x] **Clarifying questions via `ask_user`:** `probes/ask_consistency.py` jumped from 2/360 baseline to **80/80** (`ask_rule_as_is`) and **76/80 (95%)** (`as_is` after placing `ASK_RULE` last in `SYSTEM_PROMPT`) with **0/40** false asks.
 - [x] **End-to-end wake sequence (Steps 5, 6, 8):** Verified live — `"hey vesper"` → 250 ms chime (`cue_end` ~285 ms) → queue drain → Sarvam STT (`ws_open` ~343 ms) → agent → drain → `IDLE`; false wakes time out at 8 s and return to `IDLE`. Hands-free spoken replies during `AWAITING_REPLY` (15 s timeout, no wake word) also work live.
 - [x] **Load handling (Steps 5, 9, 13):** Dedicated 1-thread executor, skip-to-newest, and automatic stride-2 verified in `tests/test_session.py`; live `vesperd.service` under CPU stress held `avg_ms = 15.4–16.3 ms`, `stride = 1`, `skipped = 0` across 3,978 windows.
