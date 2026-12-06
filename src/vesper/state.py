@@ -2,13 +2,40 @@ from .bus import EventBus
 from .protocol import State, state_event
 
 LEGAL = {
-    State.IDLE: {State.LISTENING, State.THINKING},  # THINKING directly for typed text
+    State.IDLE: {
+        State.LISTENING,
+        State.THINKING,
+        State.COMMAND_SESSION,
+        State.CONVERSATION,
+    },  # THINKING directly for typed text
     State.LISTENING: {
         State.THINKING,
+        State.COMMAND_SESSION,
+        State.CONVERSATION,
         State.IDLE,
     },  # speech, transcription and hand-off all count as LISTENING
-    State.THINKING: {State.AWAITING_REPLY, State.IDLE},
-    State.AWAITING_REPLY: {State.THINKING, State.IDLE},
+    State.THINKING: {
+        State.AWAITING_REPLY,
+        State.COMMAND_SESSION,
+        State.CONVERSATION,
+        State.IDLE,
+    },
+    State.AWAITING_REPLY: {
+        State.THINKING,
+        State.COMMAND_SESSION,
+        State.CONVERSATION,
+        State.IDLE,
+    },
+    State.COMMAND_SESSION: {
+        State.LISTENING,
+        State.THINKING,
+        State.IDLE,
+    },
+    State.CONVERSATION: {
+        State.LISTENING,
+        State.THINKING,
+        State.IDLE,
+    },
 }
 
 

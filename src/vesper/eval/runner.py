@@ -12,6 +12,7 @@ FIELDS = (
     "final_state",
     "next_turn_ok",
     "thread_parked",
+    "llm_calls",
 )
 
 
@@ -44,7 +45,12 @@ def check(case: Case, turn: TurnResult) -> list[str]:
     if not (
         any(getattr(e, f) is not None for f in FIELDS)
         or e.answer_non_empty is not None
+        or e.answer_contains
         or e.tool_calls
+        or e.last_input_contains
+        or e.last_input_excludes
+        or e.job is not None
+        or e.prefs
         or case.forbid
         or case.forbid_tools
     ):
@@ -59,6 +65,19 @@ def check(case: Case, turn: TurnResult) -> list[str]:
             problems.append(
                 f"answer_non_empty: wanted {e.answer_non_empty!r}, got {turn.answer!r}"
             )
+    if e.answer_contains:
+        ans_low = (turn.answer or "").lower()
+        for needle in e.answer_contains:
+            if needle.lower() not in ans_low:
+                problems.append(f"answer missing {needle!r} (got {turn.answer!r})")
+    if e.last_input_contains or e.last_input_excludes:
+        inp = (turn.last_input_text or "").lower()
+        for needle in e.last_input_contains:
+            if needle.lower() not in inp:
+                problems.append(f"last_input missing {needle!r}")
+        for needle in e.last_input_excludes:
+            if needle.lower() in inp:
+                problems.append(f"last_input unexpectedly contained {needle!r}")
     remaining = list(turn.tool_calls)
     for want in e.tool_calls:
         same_name = [
@@ -84,6 +103,27 @@ def check(case: Case, turn: TurnResult) -> list[str]:
             remaining.pop(same_name[0])
         else:
             remaining.pop(match_idx)
+    if e.job is not None:
+        matched = False
+        for j in turn.jobs:
+            ok = True
+            if "due_at_utc" in e.job and j.get("due_at_utc") != e.job["due_at_utc"]:
+                ok = False
+            if (
+                "text_contains" in e.job
+                and e.job["text_contains"].lower() not in str(j.get("text", "")).lower()
+            ):
+                ok = False
+            if "kind" in e.job and j.get("kind") != e.job["kind"]:
+                ok = False
+            if ok:
+                matched = True
+                break
+        if not matched:
+            problems.append(f"job: wanted {e.job!r}, got {turn.jobs!r}")
+    for pk, pv in e.prefs.items():
+        if turn.prefs.get(pk) != pv:
+            problems.append(f"pref {pk!r}: wanted {pv!r}, got {turn.prefs.get(pk)!r}")
     call_names = {c.get("name") for c in turn.tool_calls}
     for name in case.forbid_tools:
         if name in call_names:

@@ -38,6 +38,7 @@ from pydantic import Field
 class ScriptedModel(BaseChatModel):
     script: list = Field(default_factory=list)
     calls: int = 0
+    seen_messages: list = Field(default_factory=list)
 
     @property
     def _llm_type(self) -> str:
@@ -45,6 +46,15 @@ class ScriptedModel(BaseChatModel):
 
     def bind_tools(self, tools, **kw):
         return self
+
+    def last_input_text(self) -> str:
+        if not self.seen_messages:
+            return ""
+        parts = []
+        for m in self.seen_messages[-1]:
+            content = getattr(m, "content", "")
+            parts.append(content if isinstance(content, str) else str(content))
+        return "\n".join(parts)
 
     def _next(self) -> AIMessage:
         n = self.calls
@@ -56,12 +66,14 @@ class ScriptedModel(BaseChatModel):
         )
 
     def _generate(self, messages, stop=None, run_manager=None, **kw):
+        self.seen_messages.append(list(messages))
         return ChatResult(generations=[ChatGeneration(message=self._next())])
 
     async def _agenerate(self, messages, stop=None, run_manager=None, **kw):
         return self._generate(messages)
 
     async def _astream(self, messages, stop=None, run_manager=None, **kw):
+        self.seen_messages.append(list(messages))
         msg = self._next()
         if msg.tool_calls:
             chunks = [

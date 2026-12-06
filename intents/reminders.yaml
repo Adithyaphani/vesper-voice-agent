@@ -1,0 +1,69 @@
+# Reminder and timer intents (Phase 2 Step 8).
+- id: reminder.create
+  handler: reminder.create
+  risk: reversible
+  examples:
+    - "remind me {when} to {text}"
+    - "remind me {when} about {text}"
+    - "set a reminder {when} to {text}"
+    - "set a reminder {when} about {text}"
+  slots:
+    when: {type: text}
+    text: {type: text}
+  semantic: false
+
+- id: timer.set
+  handler: timer.set
+  risk: reversible
+  examples:
+    - "set a timer for {duration_s}"
+    - "start a timer for {duration_s}"
+    - "timer for {duration_s}"
+    - "set a {duration_s} timer"
+  slots:
+    duration_s: {type: duration}
+  semantic: true
+
+- id: reminder.list
+  handler: reminder.list
+  risk: safe
+  examples:
+    - "what reminders do i have"
+    - "list [my] reminders"
+    - "show [my] reminders"
+    - "what timers are running"
+  semantic: true
+
+- id: reminder.cancel
+  handler: reminder.cancel
+  risk: reversible
+  examples:
+    - "cancel [my] reminder"
+    - "cancel [the] timer"
+    - "delete [my] reminder"
+  semantic: true
+
+- id: reminder.ack
+  handler: reminder.ack
+  risk: safe
+  guard: awaiting_ack
+  examples:
+    - "acknowledge"
+    - "acknowledge [the] reminder"
+    - "got it"
+    - "dismiss"
+    - "dismiss [the] reminder"
+  semantic: true
+
+- id: reminder.snooze
+  handler: reminder.snooze
+  risk: reversible
+  guard: awaiting_ack
+  examples:
+    - "snooze"
+    - "snooze [for] {minutes} minutes"
+    - "snooze [for] {minutes} minute"
+    - "snooze [the] reminder for {minutes} minutes"
+  slots:
+    minutes: {type: number, optional: true}
+  semantic: true

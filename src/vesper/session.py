@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import logging
 from datetime import datetime
 from typing import Any
@@ -6,10 +7,22 @@ from typing import Any
 from .audio.wake import drain
 from .logging import new_turn_id
 from .protocol import Event, EventType, State, error
+from .router.normalize import normalize
 from .stt.base import SttResult
 from .trace import Trace
 
 log = logging.getLogger(__name__)
+
+COMMAND_EXIT_PHRASES = frozenset(
+    {
+        "that's all",
+        "thats all",
+        "stop listening",
+        "exit command mode",
+        "end command mode",
+        "leave command mode",
+    }
+)
 
 
 class Session:
@@ -28,18 +41,33 @@ class Session:
         ptt_grace_s: float = 1.5,
         wake_logger: Any = None,
         wake_stats: Any = None,
+        tick_cue: Any = None,
     ):
         self.cfg, self.bus, self.state, self.hub = cfg, bus, state, hub
         self.mic, self.stt, self.sup, self.cue = mic, stt, supervisor, cue
+        self.tick_cue = tick_cue
         self.ptt_grace_s = ptt_grace_s
         self.wake_logger = wake_logger
         self.wake_stats = wake_stats
         self._task: asyncio.Task | None = None
         self._ptt_open: asyncio.Event | None = None
+        self._rest_state: State = State.IDLE
+        self._cmd_task: asyncio.Task | None = None
+        self._cmd_stop = asyncio.Event()
+        self._conv_task: asyncio.Task | None = None
 
     @property
     def busy(self) -> bool:
-        return self._task is not None and not self._task.done()
+        return (self._task is not None and not self._task.done()) or (
+            self._cmd_task is not None and not self._cmd_task.done()
+        )
+
+    @property
+    def in_command_session(self) -> bool:
+        return self._rest_state is State.COMMAND_SESSION
+
+    def rest_state(self) -> State:
+        return self._rest_state
 
     # --- triggers -------------------------------------------------------
     def on_wake(self, score: float, audio: Any = None) -> None:
@@ -66,6 +94,212 @@ class Session:
     def cancel(self) -> None:
         if self._task is not None and not self._task.done():
             self._task.cancel()
+        self.end_command_session()
+        if self._conv_task is not None and not self._conv_task.done():
+            self._conv_task.cancel()
+
+    # --- command session & flagged conversation mode (Step 11) ----------
+    def start_command_session(self, reason: str = "command_session") -> bool:
+        if not self.cfg.features.command_session:
+            return False
+        if self._cmd_task is not None and not self._cmd_task.done():
+            return True
+        if self._conv_task is not None and not self._conv_task.done():
+            self._conv_task.cancel()
+        self._rest_state = State.COMMAND_SESSION
+        self._cmd_stop.clear()
+        if self.state.get() == State.IDLE.value:
+            self.state.set(State.COMMAND_SESSION, reason=reason)
+        self._cmd_task = asyncio.create_task(self._command_session_loop())
+        return True
+
+    def end_command_session(self) -> None:
+        was_active = self._rest_state is State.COMMAND_SESSION
+        self._rest_state = State.IDLE
+        self._cmd_stop.set()
+        if self._cmd_task is not None and not self._cmd_task.done():
+            self._cmd_task.cancel()
+        if was_active and not self.sup.busy:
+            self.state.force_idle()
+
+    async def _command_session_loop(self) -> None:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.cfg.session.command_max_s
+        q = None
+        try:
+            # If started via a voice/typed "command mode" intent, let that turn finish first.
+            await self.sup.wait_current_turn()
+            if self._cmd_stop.is_set() or self._rest_state is not State.COMMAND_SESSION:
+                return
+            self.state.set(State.COMMAND_SESSION, reason="command_session")
+            if self.tick_cue is not None:
+                await self.tick_cue.play()
+            self._drain_wake()
+
+            while (
+                not self._cmd_stop.is_set()
+                and self._rest_state is State.COMMAND_SESSION
+            ):
+                rem_cap = deadline - loop.time()
+                if rem_cap <= 0:
+                    break
+                wait_s = min(self.cfg.session.command_idle_s, rem_cap)
+                turn_id = new_turn_id()
+                trace = Trace(turn_id, source="command_session")
+                self._drain_wake()
+                q = self.hub.subscribe("stt")
+                try:
+                    self.state.set(State.LISTENING, turn_id, reason="command_session")
+                    stt_task = asyncio.create_task(
+                        self._transcribe(
+                            q,
+                            None,
+                            turn_id,
+                            "command_session",
+                            no_speech_s=wait_s,
+                            trace=trace,
+                        )
+                    )
+                    stop_task = asyncio.create_task(self._cmd_stop.wait())
+                    done, pending = await asyncio.wait(
+                        {stt_task, stop_task},
+                        return_when=asyncio.FIRST_COMPLETED,
+                    )
+                    for p in pending:
+                        p.cancel()
+                        with contextlib.suppress(BaseException):
+                            await p
+                    if stop_task in done or self._cmd_stop.is_set():
+                        break
+                    result = stt_task.result()
+                finally:
+                    self.hub.unsubscribe("stt")
+                    q = None
+                    self._drain_wake()
+
+                if (
+                    self._cmd_stop.is_set()
+                    or self._rest_state is not State.COMMAND_SESSION
+                ):
+                    break
+                if not result.text:
+                    # Idle silence -> exit command session cleanly
+                    break
+
+                self.bus.emit(
+                    Event(
+                        type=EventType.FINAL,
+                        turn_id=turn_id,
+                        data={"text": result.text, "source": result.source},
+                    )
+                )
+                if normalize(result.text) in COMMAND_EXIT_PHRASES:
+                    self.bus.emit(
+                        Event(
+                            type=EventType.ANSWER,
+                            turn_id=turn_id,
+                            data={"text": "Ending command mode."},
+                        )
+                    )
+                    break
+
+                self.sup.start_text_turn(
+                    result.text,
+                    turn_id=turn_id,
+                    trace=trace,
+                    source="command_session",
+                )
+                await self.sup.wait_current_turn()
+
+                if (
+                    self._cmd_stop.is_set()
+                    or self._rest_state is not State.COMMAND_SESSION
+                ):
+                    break
+                if self.tick_cue is not None:
+                    await self.tick_cue.play()
+                self._drain_wake()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("command session failed; returning to IDLE")
+            self.bus.emit(error(None, "command_session_failed", recoverable=True))
+        finally:
+            if q is not None:
+                self.hub.unsubscribe("stt")
+            self._rest_state = State.IDLE
+            self._cmd_stop.set()
+            self._drain_wake()
+            if not self.sup.busy:
+                self.state.force_idle()
+
+    def on_turn_done(self, _turn_id: str, got_answer: bool) -> None:
+        """Flagged conversation mode (off by default): brief follow-up window after an answer."""
+        if (
+            not self.cfg.features.conversation
+            or not got_answer
+            or self._rest_state is not State.IDLE
+            or self.busy
+        ):
+            return
+        self._rest_state = State.CONVERSATION
+        self._conv_task = asyncio.create_task(self._conversation_window())
+
+    async def _conversation_window(self) -> None:
+        q = None
+        try:
+            self.state.set(State.CONVERSATION, reason="conversation")
+            self._drain_wake()
+            turn_id = new_turn_id()
+            trace = Trace(turn_id, source="conversation")
+            q = self.hub.subscribe("stt")
+            try:
+                self.state.set(State.LISTENING, turn_id, reason="conversation")
+                result = await self._transcribe(
+                    q,
+                    None,
+                    turn_id,
+                    "conversation",
+                    no_speech_s=self.cfg.session.conversation_idle_s,
+                    trace=trace,
+                )
+            finally:
+                self.hub.unsubscribe("stt")
+                q = None
+                self._drain_wake()
+
+            self._rest_state = State.IDLE
+            if not result.text or normalize(result.text) in COMMAND_EXIT_PHRASES:
+                self.state.force_idle(turn_id)
+                return
+            self.bus.emit(
+                Event(
+                    type=EventType.FINAL,
+                    turn_id=turn_id,
+                    data={"text": result.text, "source": result.source},
+                )
+            )
+            self.sup.start_text_turn(
+                result.text, turn_id=turn_id, trace=trace, source="conversation"
+            )
+        except asyncio.CancelledError:
+            self._rest_state = State.IDLE
+            if not self.sup.busy:
+                self.state.force_idle()
+            raise
+        except Exception:
+            log.exception("conversation window failed")
+            self._rest_state = State.IDLE
+            if not self.sup.busy:
+                self.state.force_idle()
+        finally:
+            if q is not None:
+                self.hub.unsubscribe("stt")
+
+    def _drain_wake(self) -> None:
+        wake_q = self.hub.get("wake")
+        if wake_q is not None:
+            drain(wake_q)
 
     def _begin(
         self,
@@ -119,7 +353,15 @@ class Session:
         try:
             preroll = None
             if source == "wake":
-                await self.cue.play()  # chime ends first, so cue is never transcribed
+                prep = getattr(self.stt, "prepare_early", None)
+                if callable(prep):
+                    await asyncio.gather(
+                        self.cue.play(), prep(trace=trace), return_exceptions=True
+                    )
+                else:
+                    await (
+                        self.cue.play()
+                    )  # chime ends first, so cue is never transcribed
                 if trace is not None:
                     trace.mark("cue_end")
                 wake_q = self.hub.get("wake")
@@ -137,7 +379,7 @@ class Session:
                     Event(
                         type=EventType.FINAL,
                         turn_id=turn_id,
-                        data={"text": result.text, "source": "cloud"},
+                        data={"text": result.text, "source": result.source},
                     )
                 )
                 # Supervisor moves LISTENING -> THINKING and owns return to IDLE.
@@ -191,20 +433,32 @@ class Session:
                 self.state.force_idle(turn_id)
 
     async def _transcribe(
-        self, q, preroll, turn_id: str, source: str, *, trace: Trace | None = None
+        self,
+        q,
+        preroll,
+        turn_id: str,
+        source: str,
+        *,
+        no_speech_s: float | None = None,
+        trace: Trace | None = None,
     ):
-        def on_partial(text: str) -> None:
+        def on_partial(text: str, *, source: str = "cloud") -> None:
             self.bus.emit(
                 Event(
                     type=EventType.PARTIAL,
                     turn_id=turn_id,
-                    data={"text": text, "source": "cloud"},
+                    data={"text": text, "source": source},
                 )
             )
 
         async def _call_stt():
+            kwargs: dict[str, Any] = {}
+            if trace is not None:
+                kwargs["trace"] = trace
+            if no_speech_s is not None:
+                kwargs["no_speech_s"] = no_speech_s
             try:
-                return await self.stt.transcribe(q, on_partial, preroll, trace=trace)
+                return await self.stt.transcribe(q, on_partial, preroll, **kwargs)
             except TypeError:
                 return await self.stt.transcribe(q, on_partial, preroll)
 
@@ -237,12 +491,12 @@ class Session:
         q = self.hub.subscribe("stt")
         try:
 
-            def on_partial(text: str) -> None:
+            def on_partial(text: str, *, source: str = "cloud") -> None:
                 self.bus.emit(
                     Event(
                         type=EventType.PARTIAL,
                         turn_id=turn_id,
-                        data={"text": text, "source": "cloud"},
+                        data={"text": text, "source": source},
                     )
                 )
 
@@ -257,7 +511,7 @@ class Session:
                     Event(
                         type=EventType.FINAL,
                         turn_id=turn_id,
-                        data={"text": result.text, "source": "cloud"},
+                        data={"text": result.text, "source": result.source},
                     )
                 )
                 return result.text

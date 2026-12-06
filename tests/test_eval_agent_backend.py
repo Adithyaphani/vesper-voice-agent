@@ -49,14 +49,15 @@ async def test_a_short_wait_does_not_time_out_yet():
 
 async def test_repeated_pause_and_resume():
     c = case(
-        input={"text": "remind me about the review"},
+        input={"text": "remind me about the review", "replies": ["yes"]},
         context={
+            "clock": "2026-11-28T09:00:00+05:30",
             "model_script": [
                 "ask:When?",
                 "ask:Which review?",
                 'tool:set_reminder:{"when": "2026-11-29T15:00+05:30", "text": "design review"}',
                 "say:Done.",
-            ]
+            ],
         },
         script=[
             {"expect_event": "ask_user"},
@@ -95,11 +96,13 @@ async def test_malformed_arguments_end_idle_and_the_next_turn_works():
 
 async def test_forbidden_side_effect_is_caught():
     c = case(
+        input={"text": "set a reminder", "replies": ["yes"]},
         context={
+            "clock": "2026-11-28T09:00:00+05:30",
             "model_script": [
                 'tool:set_reminder:{"when": "2026-11-29T09:00+05:30", "text": "x"}',
                 "say:Done.",
-            ]
+            ],
         },
         expect={"tool_calls": [{"name": "set_reminder"}]},
         forbid=["reminder.create"],
@@ -111,7 +114,7 @@ async def test_raw_word_when_is_rejected_without_side_effect():
     c = case(
         context={
             "model_script": [
-                'tool:set_reminder:{"when": "tomorrow at nine", "text": "call Ravi"}',
+                'tool:set_reminder:{"when": "someday maybe", "text": "call Ravi"}',
                 "say:Could not save.",
             ]
         },
@@ -154,12 +157,13 @@ async def test_clock_context_is_accepted():
 
 async def test_empty_answer_uses_tool_result_fallback():
     c = case(
-        input={"text": "remind me tomorrow at 9 am to call Ravi"},
+        input={"text": "remind me tomorrow at 9 am to call Ravi", "replies": ["yes"]},
         context={
+            "clock": "2026-12-04T09:00:00+05:30",
             "model_script": [
                 'tool:set_reminder:{"when":"2026-12-05T09:00+05:30","text":"call Ravi"}',
                 "say:",
-            ]
+            ],
         },
         expect={
             "answer_non_empty": True,

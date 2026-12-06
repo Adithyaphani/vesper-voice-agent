@@ -20,6 +20,7 @@ class Wakeword(BaseModel):
     save_clips: bool = True
     log_dir: Path = Path("~/.local/state/vesper/wake")
     cue_wav: Path = Path("~/.local/share/vesper/cue.wav")
+    tick_wav: Path = Path("~/.local/share/vesper/tick.wav")
     near_miss_threshold: float = 0.3
     near_miss_interval_s: float = 10.0
     max_clips: int = 300
@@ -41,20 +42,147 @@ class Api(BaseModel):
     )
 
 
+class Features(BaseModel):
+    """All Phase 2+ capabilities sit behind a flag that stays off until its step passes."""
+
+    router: bool = True
+    semantic_router: bool = True
+    system_handlers: bool = True
+    windows: bool = True
+    files: bool = True
+    scheduler: bool = True
+    local_stt: bool = False
+    command_session: bool = True
+    conversation: bool = False  # behind a flag even after G2
+    input_injection: bool = False  # spike only
+    speaker_verify: bool = False  # spike only
+
+
+class FilesConfig(BaseModel):
+    allowed_roots: list[str] = Field(
+        default_factory=lambda: [
+            "~/Documents",
+            "~/Downloads",
+            "~/Pictures",
+            "~/Music",
+            "~/Videos",
+            "~/Desktop",
+        ]
+    )
+    deny_paths: list[str] = Field(
+        default_factory=lambda: [
+            "~/.ssh",
+            "~/.gnupg",
+            "~/.local/share/keyrings",
+            "~/.mozilla",
+            "~/.config/google-chrome",
+            "~/.config/vesper",
+            "~/.local/share/vesper",
+            "~/.local/state/vesper",
+        ]
+    )
+    deny_names: list[str] = Field(
+        default_factory=lambda: [
+            ".env",
+            "id_rsa*",
+            "id_ed25519*",
+            "*.pem",
+            "*.key",
+            "*.kdbx",
+        ]
+    )
+    music_dirs: list[str] = Field(default_factory=lambda: ["~/Music"])
+    video_dirs: list[str] = Field(default_factory=lambda: ["~/Videos"])
+    working_set_ttl_s: float = 120.0
+    bookmarks_enabled: bool = False
+    pick_hi: float = 90.0
+    pick_margin: float = 10.0
+    pick_floor: float = 60.0
+
+
+class AliasesConfig(BaseModel):
+    apps: dict[str, str] = Field(default_factory=dict)
+    sites: dict[str, str] = Field(default_factory=dict)
+
+
+class RouterConfig(BaseModel):
+    accept: float = 0.89  # semantic: run the intent (calibrated on bge-small-en-v1.5)
+    ask: float = 0.79  # semantic: numbered "did you mean"; below this, fall through
+    embed_model: str = "models/embed/bge-small-en-v1.5"
+
+
+class SessionConfig(BaseModel):
+    idle_s: float = 600.0
+    command_idle_s: float = 20.0
+    command_max_s: float = 600.0  # 10-minute safety cap for command session
+    conversation_idle_s: float = 8.0  # follow-up window when features.conversation=true
+
+
+class PromptsConfig(BaseModel):
+    confirm_s: float = 15.0
+    select_s: float = 15.0
+
+
+class SchedulerConfig(BaseModel):
+    grace_s: float = 3600.0  # fire a missed notify job this late, then mark it missed
+    repeat_s: float = 120.0  # repeat an unacknowledged reminder
+    repeat_max: int = 5
+
+
+class DesktopConfig(BaseModel):
+    override: str = ""  # e.g. "kde"; empty means detect from XDG_CURRENT_DESKTOP
+    search_url: str = "https://duckduckgo.com/?q={q}"
+
+
+class VolumeConfig(BaseModel):
+    max_percent: int = 100
+
+
+class SttConfig(BaseModel):
+    vad: str = "silero"  # silero | webrtc
+    hangover_ms: float = 300.0
+    silero_model: str = "models/vad/silero_vad.onnx"
+    vosk_model: str = "models/vosk-model-small-en-in-0.4"
+    whisper_model: str = "base"
+    whisper_dir: str = "models/whisper"
+    confidence_floor: float = 0.7
+    max_phrases: int = 800
+    replay_pace_factor: float = 0.0  # 0 = burst; >0 = Nx real time
+
+
+class SpeakerConfig(BaseModel):
+    model: str = "models/speaker/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+    voiceprint_path: Path = Path("~/.local/state/vesper/voiceprint.npz")
+    threshold: float = 0.55  # provisional until real-voice EER calibration on dev PC
+    min_audio_s: float = 1.0
+
+
 class Config(BaseModel):
-    timeouts: Timeouts = Timeouts()
-    wakeword: Wakeword = Wakeword()
-    llm: Llm = Llm()
-    api: Api = Api()
+    timeouts: Timeouts = Field(default_factory=Timeouts)
+    wakeword: Wakeword = Field(default_factory=Wakeword)
+    llm: Llm = Field(default_factory=Llm)
+    api: Api = Field(default_factory=Api)
+    features: Features = Field(default_factory=Features)
+    files: FilesConfig = Field(default_factory=FilesConfig)
+    router: RouterConfig = Field(default_factory=RouterConfig)
+    session: SessionConfig = Field(default_factory=SessionConfig)
+    prompts: PromptsConfig = Field(default_factory=PromptsConfig)
+    scheduler: SchedulerConfig = Field(default_factory=SchedulerConfig)
+    desktop: DesktopConfig = Field(default_factory=DesktopConfig)
+    volume: VolumeConfig = Field(default_factory=VolumeConfig)
+    stt: SttConfig = Field(default_factory=SttConfig)
+    speaker: SpeakerConfig = Field(default_factory=SpeakerConfig)
+    aliases: AliasesConfig = Field(default_factory=AliasesConfig)
     device_index: int = -1
     state_dir: Path = Path("~/.local/state/vesper")
+    data_dir: Path = Path("~/.local/share/vesper")
 
 
 def load_config(path: Path | None = None) -> Config:
     path = path or Path("~/.config/vesper/config.toml").expanduser()
     raw = tomllib.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     cfg = Config(**raw)
-    for section in (cfg, cfg.wakeword, cfg.api):
+    for section in (cfg, cfg.wakeword, cfg.api, cfg.speaker):
         for name, value in section:
             if isinstance(value, Path):
                 setattr(section, name, value.expanduser())

@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import getpass
 import json
 import subprocess
 import sys
@@ -8,7 +9,10 @@ from pathlib import Path
 import httpx
 import websockets
 
+from ..audio.speaker import delete_voiceprint
 from ..config import load_config
+from ..protocol import PROTOCOL_VERSION
+from ..secrets import KEYRING_SERVICE, delete_secret, secret_source, set_secret
 from ..setup import LLAMA_ASSETS, run_setup
 
 DAEMON_UNIT = "vesperd.service"
@@ -19,10 +23,16 @@ _EVENT_COLORS = {
     "wake_detected": "\033[35m",
     "transcript_partial": "\033[90m",
     "transcript_final": "\033[32m",
+    "route_decision": "\033[36m",
     "token": "\033[37m",
     "tool_started": "\033[33m",
     "tool_finished": "\033[33m",
     "ask_user": "\033[95m",
+    "candidates": "\033[95m",
+    "confirm_request": "\033[95m",
+    "prompt_closed": "\033[90m",
+    "action_done": "\033[32m",
+    "reminder_fired": "\033[1;33m",
     "answer": "\033[1;32m",
     "error": "\033[1;31m",
     "health": "\033[34m",
@@ -53,10 +63,18 @@ async def tail(since: int | None, turn_id: str | None = None):
         f"&since={since}" if since is not None else ""
     )
     use_color = sys.stdout.isatty()
+    warned_v = False
     try:
         async with websockets.connect(url) as ws:
             async for raw in ws:
                 ev = json.loads(raw)
+                ev_v = ev.get("v")
+                if not warned_v and ev_v is not None and ev_v != PROTOCOL_VERSION:
+                    print(
+                        f"warning: protocol version mismatch (daemon={ev_v}, client={PROTOCOL_VERSION})",
+                        file=sys.stderr,
+                    )
+                    warned_v = True
                 if turn_id is not None and ev.get("turn_id") != turn_id:
                     continue
                 print(_format_event(ev, color=use_color))
@@ -69,10 +87,24 @@ async def say(text: str):
     async with websockets.connect(
         f"ws://{cfg.api.host}:{cfg.api.port}/ws?token={token}"
     ) as ws:
-        await ws.send(json.dumps({"type": "submit_text", "data": {"text": text}}))
+        await ws.send(
+            json.dumps(
+                {
+                    "v": PROTOCOL_VERSION,
+                    "type": "submit_text",
+                    "data": {"text": text},
+                }
+            )
+        )
         async for raw in ws:
             ev = json.loads(raw)
-            if ev["type"] in ("answer", "error", "ask_user"):
+            if ev["type"] in (
+                "answer",
+                "error",
+                "ask_user",
+                "confirm_request",
+                "candidates",
+            ):
                 d = ev["data"]
                 print(d.get("text") or d.get("question") or d)
                 break
@@ -84,15 +116,37 @@ async def ptt(action: str | None = None):
     async with websockets.connect(url) as ws:
         if action in ("start", "stop", "toggle"):
             await ws.send(
-                json.dumps({"type": "push_to_talk", "data": {"action": action}})
+                json.dumps(
+                    {
+                        "v": PROTOCOL_VERSION,
+                        "type": "push_to_talk",
+                        "data": {"action": action},
+                    }
+                )
             )
             return
-        await ws.send(json.dumps({"type": "push_to_talk", "data": {"action": "start"}}))
+        await ws.send(
+            json.dumps(
+                {
+                    "v": PROTOCOL_VERSION,
+                    "type": "push_to_talk",
+                    "data": {"action": "start"},
+                }
+            )
+        )
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(
             None, input, "Listening... press Enter to finish speaking. "
         )
-        await ws.send(json.dumps({"type": "push_to_talk", "data": {"action": "stop"}}))
+        await ws.send(
+            json.dumps(
+                {
+                    "v": PROTOCOL_VERSION,
+                    "type": "push_to_talk",
+                    "data": {"action": "stop"},
+                }
+            )
+        )
 
 
 def status() -> int:
@@ -135,6 +189,121 @@ def service_logs(lines: int | None = None, follow: bool = True) -> int:
     return _run_cmd(cmd)
 
 
+def prefs_cmd(action: str, key: str | None = None, value: str | None = None) -> int:
+    try:
+        cfg, token = _cfg_token()
+    except OSError as exc:
+        print(f"vesperd token unavailable: {exc}", file=sys.stderr)
+        return 1
+    base = f"http://{cfg.api.host}:{cfg.api.port}"
+    headers = {"Authorization": f"Bearer {token}"}
+    try:
+        if action == "list":
+            resp = httpx.get(f"{base}/prefs", headers=headers, timeout=3)
+            resp.raise_for_status()
+            rows = resp.json().get("prefs", [])
+            if not rows:
+                print("(no preferences stored)")
+                return 0
+            for r in rows:
+                print(
+                    f"{r['key']} = {r['value']}  ({r['source']}, {r['updated_at_utc']})"
+                )
+            return 0
+        if action == "set":
+            if not key or value is None:
+                print("Usage: vesperctl prefs set <key> <value>", file=sys.stderr)
+                return 2
+            resp = httpx.put(
+                f"{base}/prefs/{key}",
+                headers=headers,
+                json={"value": value, "source": "settings"},
+                timeout=3,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            print(f"Set {data['key']} = {data['value']} ({data['source']})")
+            return 0
+        if action == "delete":
+            if not key:
+                print("Usage: vesperctl prefs delete <key>", file=sys.stderr)
+                return 2
+            resp = httpx.delete(f"{base}/prefs/{key}", headers=headers, timeout=3)
+            resp.raise_for_status()
+            if resp.json().get("deleted"):
+                print(f"Deleted preference {key!r}.")
+                return 0
+            print(f"Preference {key!r} not found.", file=sys.stderr)
+            return 1
+    except httpx.HTTPError as exc:
+        print(f"prefs request failed: {exc}", file=sys.stderr)
+        return 1
+    return 1
+
+
+async def send_ws_command(cmd_type: str, data: dict) -> None:
+    cfg, token = _cfg_token()
+    async with websockets.connect(
+        f"ws://{cfg.api.host}:{cfg.api.port}/ws?token={token}"
+    ) as ws:
+        await ws.send(
+            json.dumps({"v": PROTOCOL_VERSION, "type": cmd_type, "data": data})
+        )
+
+
+def secret_cmd(action: str, name: str) -> int:
+    if action == "set":
+        if sys.stdin.isatty():
+            value = getpass.getpass(f"Enter secret for {name!r}: ")
+        else:
+            value = sys.stdin.readline()
+        try:
+            set_secret(name, value)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(f"Stored secret {name!r} in system keyring ({KEYRING_SERVICE!r}).")
+        return 0
+    if action == "check":
+        src = secret_source(name)
+        if src is None:
+            print(f"{name}: missing", file=sys.stderr)
+            return 1
+        print(f"{name}: set ({src})")
+        return 0
+    if action == "delete":
+        if delete_secret(name):
+            print(f"Deleted secret {name!r} from system keyring ({KEYRING_SERVICE!r}).")
+            return 0
+        print(
+            f"No secret named {name!r} in system keyring ({KEYRING_SERVICE!r}).",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Unknown secret action: {action!r}", file=sys.stderr)
+    return 1
+
+
+def voiceprint_cmd(action: str) -> int:
+    cfg = load_config()
+    vp_path = cfg.speaker.voiceprint_path
+    if action == "delete":
+        if delete_voiceprint(vp_path):
+            print(f"Deleted voiceprint at {vp_path}.")
+            return 0
+        print(f"No voiceprint found at {vp_path}.", file=sys.stderr)
+        return 1
+    if action == "status":
+        if vp_path.exists():
+            mode = oct(vp_path.stat().st_mode & 0o777)
+            print(f"Voiceprint present at {vp_path} (mode {mode}).")
+            return 0
+        print(f"No voiceprint enrolled ({vp_path}).")
+        return 1
+    print(f"Unknown voiceprint action: {action!r}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="vesperctl")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -174,6 +343,22 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="skip installing systemd user units and daemon-reload",
     )
+    sec = sub.add_parser("secret", help="manage secrets in the system keyring")
+    sec.add_argument("action", choices=["set", "check", "delete"])
+    sec.add_argument("name", help="secret name, e.g. sarvam or llm")
+    pr = sub.add_parser("prefs", help="manage stored preferences on vesperd")
+    pr.add_argument("action", choices=["list", "set", "delete"])
+    pr.add_argument("key", nargs="?", default=None)
+    pr.add_argument("value", nargs="?", default=None)
+    ack_p = sub.add_parser("ack", help="acknowledge a fired reminder")
+    ack_p.add_argument("job_id", nargs="?", default=None)
+    snz_p = sub.add_parser("snooze", help="snooze a fired reminder")
+    snz_p.add_argument("minutes", type=int, nargs="?", default=10)
+    snz_p.add_argument("--job-id", default=None)
+    cm_p = sub.add_parser("command-mode", help="start or stop a command session")
+    cm_p.add_argument("action", choices=["start", "stop"])
+    vp_p = sub.add_parser("voiceprint", help="manage local speaker voiceprint")
+    vp_p.add_argument("action", choices=["delete", "status"])
     a = ap.parse_args(argv)
     if a.cmd == "tail":
         try:
@@ -202,6 +387,26 @@ def main(argv: list[str] | None = None) -> int:
             force=a.force,
             install_systemd=not a.no_systemd,
         )
+    if a.cmd == "secret":
+        return secret_cmd(a.action, a.name)
+    if a.cmd == "prefs":
+        return prefs_cmd(a.action, a.key, a.value)
+    if a.cmd == "ack":
+        asyncio.run(send_ws_command("ack_reminder", {"job_id": a.job_id}))
+        return 0
+    if a.cmd == "snooze":
+        asyncio.run(
+            send_ws_command("snooze", {"job_id": a.job_id, "minutes": a.minutes})
+        )
+        return 0
+    if a.cmd == "command-mode":
+        cmd_t = (
+            "start_command_session" if a.action == "start" else "end_command_session"
+        )
+        asyncio.run(send_ws_command(cmd_t, {}))
+        return 0
+    if a.cmd == "voiceprint":
+        return voiceprint_cmd(a.action)
     return status()
 
 

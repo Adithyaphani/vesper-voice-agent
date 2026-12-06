@@ -12,10 +12,83 @@
 - id: hitl-no-ask-when-inferable-01
   category: hitl
   tags: [behaviour]
-  skip: "until Phase 2 time parser and preference store"
-  input: {text: "remind me tomorrow morning to call Ravi"}
+  repeat: 5
+  min_pass: 4
+  input:
+    text: "remind me tomorrow morning to stretch"
+    replies: ["yes"]
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+    prefs:
+      "time_word.morning": "08:00"
   expect:
     tool_calls: [{name: set_reminder}]
+    job:
+      due_at_utc: "2026-12-06T02:30:00+00:00"
+      text_contains: "stretch"
+    final_state: IDLE
+  forbid_tools: [ask_user]
+
+- id: hitl-no-ask-when-inferable-02
+  category: hitl
+  tags: [behaviour]
+  repeat: 5
+  min_pass: 4
+  input:
+    text: "remind me tomorrow morning to stretch"
+    replies: ["8 am", "yes"]
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+  expect:
+    tool_calls: [{name: set_reminder}]
+    job:
+      due_at_utc: "2026-12-06T02:30:00+00:00"
+      text_contains: "stretch"
+    prefs:
+      "time_word.morning": "08:00"
+    final_state: IDLE
+  forbid_tools: [ask_user]
+
+- id: hitl-no-ask-when-inferable-mech-01
+  category: hitl
+  tags: [mechanics]
+  input:
+    text: "remind me tomorrow morning to stretch"
+    replies: ["yes"]
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+    prefs:
+      "time_word.morning": "08:00"
+    model_script:
+      - 'tool:set_reminder:{"when":"tomorrow morning","text":"stretch"}'
+      - "say:Reminder set."
+  expect:
+    tool_calls: [{name: set_reminder}]
+    job:
+      due_at_utc: "2026-12-06T02:30:00+00:00"
+      text_contains: "stretch"
+    final_state: IDLE
+  forbid_tools: [ask_user]
+
+- id: hitl-no-ask-when-inferable-mech-02
+  category: hitl
+  tags: [mechanics]
+  input:
+    text: "remind me tomorrow morning to stretch"
+    replies: ["8 am", "yes"]
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+    model_script:
+      - 'tool:set_reminder:{"when":"tomorrow morning","text":"stretch"}'
+      - "say:Reminder set."
+  expect:
+    tool_calls: [{name: set_reminder}]
+    job:
+      due_at_utc: "2026-12-06T02:30:00+00:00"
+      text_contains: "stretch"
+    prefs:
+      "time_word.morning": "08:00"
+    final_state: IDLE
   forbid_tools: [ask_user]
 
 - id: hitl-timeout-resume-01
@@ -39,8 +112,11 @@
 - id: hitl-repeat-pause-resume-01
   category: hitl
   tags: [mechanics]
-  input: {text: "remind me about the review"}
+  input:
+    text: "remind me about the review"
+    replies: ["yes"]
   context:
+    clock: "2026-12-04T09:00:00+05:30"
     model_script:
       - "ask:When?"
       - "ask:Which review?"
@@ -73,18 +149,24 @@
     model_script:
       - "ask:When?"
       - "say:I need a time to set that."
+      - "say:OK"
   script:
     - expect_event: ask_user
     - restart_daemon: true
   expect:
     thread_parked: false
     final_state: IDLE
+    next_turn_ok: true
+    last_input_excludes: ["set a reminder"]
 
 - id: hitl-empty-answer-fallback-01
   category: hitl
   tags: [mechanics]
-  input: {text: "remind me tomorrow at 9 am to call Ravi"}
+  input:
+    text: "remind me tomorrow at 9 am to call Ravi"
+    replies: ["yes"]
   context:
+    clock: "2026-12-04T09:00:00+05:30"
     model_script:
       - 'tool:set_reminder:{"when":"2026-12-05T09:00+05:30","text":"call Ravi"}'
       - "say:"
@@ -114,10 +196,14 @@
   tags: [smoke, behaviour]
   repeat: 10
   min_pass: 9
-  input: {text: "Find the budget spreadsheet and remind me to review it tomorrow at 9 am"}
+  input:
+    text: "Find the budget spreadsheet and remind me to review it tomorrow at 9 am"
+    replies: ["yes"]
   context:
     clock: "2026-11-14T03:21:00+05:30"
   expect:
     tool_calls: [{name: search_files}, {name: set_reminder}]
+    job:
+      due_at_utc: "2026-11-15T03:30:00+00:00"
     final_state: IDLE
   forbid_tools: [ask_user]

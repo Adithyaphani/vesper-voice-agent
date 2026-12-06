@@ -1,0 +1,13 @@
+# Application launch intents (Phase 2 Step 5).
+- id: app.open
+  handler: app.open
+  risk: safe
+  examples:
+    - "open {app_id}"
+    - "launch {app_id}"
+    - "start {app_id}"
+    - "open [the] {app_id} app"
+    - "launch [the] {app_id} app"
+  slots:
+    app_id: {type: app}
+  semantic: false

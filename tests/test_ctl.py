@@ -109,3 +109,64 @@ def test_ctl_format_event_plain_and_color():
     colored = ctl._format_event(ev, color=True)
     assert "answer" in plain and "abc123" in plain and "\033[" not in plain
     assert "\033[" in colored and colored.endswith("\033[0m")
+
+
+def test_ctl_secret_set_check_delete(monkeypatch, capsys):
+    import getpass
+    import io
+    import sys
+
+    import keyring
+    from keyring.errors import PasswordDeleteError
+
+    store: dict[tuple[str, str], str] = {}
+
+    def fake_get(svc, name):
+        return store.get((svc, name))
+
+    def fake_set(svc, name, val):
+        store[(svc, name)] = val
+
+    def fake_delete(svc, name):
+        if (svc, name) not in store:
+            raise PasswordDeleteError("not found")
+        del store[(svc, name)]
+
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    monkeypatch.setattr(keyring, "get_password", fake_get)
+    monkeypatch.setattr(keyring, "set_password", fake_set)
+    monkeypatch.setattr(keyring, "delete_password", fake_delete)
+
+    # Missing initially
+    assert ctl.main(["secret", "check", "sarvam"]) == 1
+    assert "missing" in capsys.readouterr().err
+
+    # Set via interactive getpass (value must never be echoed)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    monkeypatch.setattr(getpass, "getpass", lambda _p: "sk-super-secret-value")
+    assert ctl.main(["secret", "set", "sarvam"]) == 0
+    out = capsys.readouterr()
+    assert "sk-super-secret-value" not in out.out
+    assert "sk-super-secret-value" not in out.err
+    assert store[("vesper", "sarvam")] == "sk-super-secret-value"
+
+    # Check reports keyring
+    assert ctl.main(["secret", "check", "sarvam"]) == 0
+    assert "set (keyring)" in capsys.readouterr().out
+
+    # Env var takes precedence in check
+    monkeypatch.setenv("SARVAM_API_KEY", "env-key")
+    assert ctl.main(["secret", "check", "sarvam"]) == 0
+    assert "set (env)" in capsys.readouterr().out
+    monkeypatch.delenv("SARVAM_API_KEY")
+
+    # Empty stdin rejected
+    monkeypatch.setattr(sys, "stdin", io.StringIO("   \n"))
+    assert ctl.main(["secret", "set", "sarvam"]) == 1
+    assert "must not be empty" in capsys.readouterr().err
+
+    # Delete succeeds once, fails second time
+    assert ctl.main(["secret", "delete", "sarvam"]) == 0
+    assert "Deleted" in capsys.readouterr().out
+    assert ctl.main(["secret", "delete", "sarvam"]) == 1
+    assert "No secret" in capsys.readouterr().err

@@ -1,12 +1,12 @@
 # Vesper (Jarvis v2) — Project Guide & Conventions
 
-Vesper is a ground-up rebuild (v2.0.4) of an always-on Linux/KDE voice assistant daemon with a deterministic router, computer control, scheduler, Google Workspace integration, and future cloud/Android clients. No v1 code is copied; v1 lessons are built in from the start.
+Vesper is a ground-up rebuild (v2.0.6 target; Phase 1 closed on v2.0.4) of an always-on Linux/KDE voice assistant daemon with a deterministic router, computer control, scheduler, Google Workspace integration, and future cloud/Android clients. No v1 code is copied; v1 lessons are built in from the start.
 
 Reference docs:
-- Design: `docs/Jarvis_Voice_Assistant___Design_v2_0_4.md`
-- Implementation Plan: `docs/Jarvis_Voice_Assistant___Implementation_Plan_v2_0_4.md`
-- Phase 1 Guide: `docs/Jarvis_Voice_Assistant___Phase_1_Guide_v2_0_4.md`
-- Phase 1 Step 7 Guide: `docs/Jarvis_Voice_Assistant___Phase_1_Step_7_Agent_Backend_v1_2.md`
+- Design: `docs/Jarvis_Voice_Assistant___Design_v2_0_6.md` (Phase 1 baseline: `v2_0_4`)
+- Implementation Plan: `docs/Jarvis_Voice_Assistant___Implementation_Plan_v2_0_6.md` (Phase 1 baseline: `v2_0_4`)
+- Phase 1 Report & Setup: `docs/phase1-report.md`, `docs/setup.md`
+- Phase 1 Guides: `docs/Jarvis_Voice_Assistant___Phase_1_Guide_v2_0_4.md`, `docs/Jarvis_Voice_Assistant___Phase_1_Step_7_Agent_Backend_v1_2.md`
 - ADRs: `docs/adr/`
 
 ## Naming & Paths (Standardized on `vesper`)
@@ -40,9 +40,10 @@ Reference docs:
 
 ## Current Decisions & Phase Status
 - **Python & Tooling:** Python 3.13, managed with `uv` (`uv.lock` committed), `ruff` (lint + format), `pytest` (`asyncio_mode = "auto"`, `pythonpath = ["src", "."]`).
-- **Make targets (`makefile`):** `make test`, `make lint`, `make fmt`, `make eval` (smoke), `make eval-agent` (live `--backend langchain`).
+- **Make targets (`makefile`):** `make test` (`pytest` + `eval-mechanics`), `make lint`, `make fmt`, `make eval` (smoke), `make eval-mechanics` (scripted HITL, no server), `make eval-agent` (live `--backend langchain`).
 - **D3 (Wake phrase):** Decided — `"hey vesper"` (`livekit-wakeword` ONNX model, threshold `0.5`, debounce `2.0 s`).
-- **D5 (Local model):** Provisional (`docs/adr/0001-local-model.md`) — `unsloth/Qwen3.5-9B-GGUF:Q4_K_M` via `llama-server --jinja -c 8192 --port 8080`, default `temperature = 0.2`.
+- **D5 (Local model):** Provisional (`docs/adr/0001-local-model.md`) — `unsloth/Qwen3.5-9B-GGUF:Q4_K_M` via `llama-server --jinja -c 131072 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 --host 127.0.0.1 --port 8080` (check `-c` fit on 8 GB laptop GPU), default `temperature = 0.2`.
 - **D6 (Popup mechanism):** Decided (`docs/adr/0002-popup.md`) — Option B: frameless PySide6 Qt window + KWin Window Rule, sharing one Qt process with `QSystemTrayIcon`.
-- **Eval scope:** Phase 2/3 eval cases are deferred until Phase 1 Gate **G1** passes.
+- **Phase status:** Phase 1 complete (Gate **G1** passed on dev PC; see `docs/phase1-report.md`); laptop verification pending, entering Phase 2.
+- **Eval scope:** Mechanics cases (`scripted`, 6/6) run in `make test`; repeated behaviour cases run in `make eval-agent`; Phase 2/3 eval cases unlock as their capabilities land.
 - **Manual test logs:** Save summaries/results of manual live-model checks and probes in `test_output/` (gitignored) with descriptive filenames.

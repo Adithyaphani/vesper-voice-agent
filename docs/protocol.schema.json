@@ -7,10 +7,16 @@
           "wake_detected",
           "transcript_partial",
           "transcript_final",
+          "route_decision",
           "token",
           "tool_started",
           "tool_finished",
           "ask_user",
+          "candidates",
+          "confirm_request",
+          "prompt_closed",
+          "action_done",
+          "reminder_fired",
           "answer",
           "error",
           "health",
@@ -22,7 +28,7 @@
     },
     "properties": {
       "v": {
-        "default": 1,
+        "default": 2,
         "title": "V",
         "type": "integer"
       },
@@ -64,7 +70,16 @@
         "enum": [
           "submit_text",
           "push_to_talk",
-          "cancel_turn"
+          "cancel_turn",
+          "confirm",
+          "deny",
+          "select_candidate",
+          "undo",
+          "ack_reminder",
+          "snooze",
+          "new_session",
+          "start_command_session",
+          "end_command_session"
         ],
         "title": "CommandType",
         "type": "string"
@@ -72,7 +87,7 @@
     },
     "properties": {
       "v": {
-        "default": 1,
+        "default": 2,
         "title": "V",
         "type": "integer"
       },

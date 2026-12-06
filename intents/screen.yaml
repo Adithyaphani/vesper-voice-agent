@@ -1,0 +1,40 @@
+# Screenshot and clipboard intents (Phase 2 Step 5).
+- id: screenshot.take
+  handler: screenshot.take
+  risk: reversible
+  examples:
+    - "take a screenshot"
+    - "screenshot"
+    - "capture [the] screen"
+    - "take a {mode} screenshot"
+    - "screenshot {mode} [window]"
+  slots:
+    mode:
+      type: enum
+      values: ["full", "active"]
+      optional: true
+  semantic: true
+
+- id: clipboard.read
+  handler: clipboard.read
+  risk: safe
+  examples:
+    - "what is on [my] clipboard"
+    - "what's on [my] clipboard"
+    - "read [the] clipboard"
+    - "show [my] clipboard"
+    - "clipboard contents"
+  semantic: true
+
+- id: clipboard.copy_text
+  handler: clipboard.copy_text
+  risk: safe
+  examples:
+    - "copy text {text} to clipboard"
+    - "copy {text} to [the] clipboard"
+    - "put {text} on [the] clipboard"
+    - "clipboard copy {text}"
+    - "save {text} to clipboard"
+  slots:
+    text: {type: text}
+  semantic: false

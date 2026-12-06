@@ -1,0 +1,39 @@
+# Web URL, search, and site-alias intents (Phase 2 Step 5).
+- id: web.open_url
+  handler: web.open_url
+  risk: safe
+  examples:
+    - "open {url}"
+    - "go to {url}"
+    - "browse [to] {url}"
+    - "visit {url}"
+    - "open website {url}"
+  slots:
+    url: {type: url}
+  semantic: false
+
+- id: web.search
+  handler: web.search
+  risk: safe
+  examples:
+    - "search [the] web for {query}"
+    - "search for {query}"
+    - "google {query}"
+    - "look up {query}"
+    - "web search {query}"
+  slots:
+    query: {type: text}
+  semantic: false
+
+- id: web.open_site
+  handler: web.open_site
+  risk: safe
+  examples:
+    - "open site {name}"
+    - "open bookmark {name}"
+    - "go to site {name}"
+    - "open my {name} bookmark"
+    - "visit site {name}"
+  slots:
+    name: {type: text}
+  semantic: false

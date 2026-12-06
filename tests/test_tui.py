@@ -4,6 +4,7 @@ from textual.widgets import Input, RichLog, Static
 
 from vesper.clients.tui import VesperTui
 from vesper.config import Config
+from vesper.protocol import PROTOCOL_VERSION
 
 
 class FakeWs:
@@ -77,9 +78,13 @@ async def test_tui_submits_text_and_keybindings(tmp_path):
         await pilot.pause()
 
     assert fake_ws.sent == [
-        {"type": "submit_text", "data": {"text": "hello vesper"}},
-        {"type": "push_to_talk", "data": {"action": "toggle"}},
-        {"type": "cancel_turn", "data": {}},
+        {
+            "v": PROTOCOL_VERSION,
+            "type": "submit_text",
+            "data": {"text": "hello vesper"},
+        },
+        {"v": PROTOCOL_VERSION, "type": "push_to_talk", "data": {"action": "toggle"}},
+        {"v": PROTOCOL_VERSION, "type": "cancel_turn", "data": {}},
     ]
 
 

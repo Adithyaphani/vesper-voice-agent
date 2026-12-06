@@ -1,0 +1,133 @@
+# Window management intents (Phase 2 Step 6).
+- id: windows.list
+  handler: windows.list
+  risk: safe
+  examples:
+    - "what windows are open"
+    - "which windows are open"
+    - "list [open] windows"
+    - "show [open] windows"
+    - "list all windows"
+  semantic: true
+
+- id: window.focus
+  handler: window.focus
+  risk: safe
+  examples:
+    - "switch to {window_id}"
+    - "go to {window_id}"
+    - "focus [on] {window_id}"
+    - "bring up {window_id}"
+    - "show {window_id} window"
+  slots:
+    window_id: {type: window}
+  semantic: true
+
+- id: window.minimize
+  handler: window.minimize
+  risk: reversible
+  examples:
+    - "minimise (this|the) window"
+    - "minimize (this|the) window"
+    - "minimise"
+    - "minimize"
+    - "minimise {window_id}"
+    - "minimize {window_id}"
+  slots:
+    window_id: {type: window, optional: true}
+  semantic: true
+
+- id: window.maximize
+  handler: window.maximize
+  risk: reversible
+  examples:
+    - "maximise (this|the) window"
+    - "maximize (this|the) window"
+    - "maximise"
+    - "maximize"
+    - "maximise {window_id}"
+    - "maximize {window_id}"
+  slots:
+    window_id: {type: window, optional: true}
+  semantic: true
+
+- id: window.fullscreen
+  handler: window.fullscreen
+  risk: reversible
+  examples:
+    - "fullscreen (this|the) window"
+    - "full screen (this|the) window"
+    - "make (this|the) window fullscreen"
+    - "make (this|the) window full screen"
+    - "fullscreen {window_id}"
+    - "full screen {window_id}"
+  slots:
+    window_id: {type: window, optional: true}
+  semantic: true
+
+- id: window.restore
+  handler: window.restore
+  risk: reversible
+  examples:
+    - "restore (this|the) window"
+    - "unmaximise (this|the) window"
+    - "unmaximize (this|the) window"
+    - "restore {window_id}"
+  slots:
+    window_id: {type: window, optional: true}
+  semantic: true
+
+- id: window.tile
+  handler: window.tile
+  risk: reversible
+  examples:
+    - "snap (this|the) window {side}"
+    - "snap (this|the) window to [the] {side}"
+    - "tile (this|the) window {side}"
+    - "tile (this|the) window to [the] {side}"
+    - "snap {side}"
+    - "tile {side}"
+    - "snap {window_id} {side}"
+    - "tile {window_id} {side}"
+  slots:
+    side:
+      type: enum
+      values:
+        - "left"
+        - "right"
+        - "top"
+        - "bottom"
+        - "top left"
+        - "top right"
+        - "bottom left"
+        - "bottom right"
+        - "top-left"
+        - "top-right"
+        - "bottom-left"
+        - "bottom-right"
+    window_id: {type: window, optional: true}
+  semantic: true
+
+- id: window.move_to_desktop
+  handler: window.move_to_desktop
+  risk: reversible
+  examples:
+    - "move (this|the) window to desktop {desktop}"
+    - "send (this|the) window to desktop {desktop}"
+    - "move {window_id} to desktop {desktop}"
+    - "send {window_id} to desktop {desktop}"
+  slots:
+    desktop: {type: number}
+    window_id: {type: window, optional: true}
+  semantic: true
+
+- id: window.close
+  handler: window.close
+  risk: destructive
+  examples:
+    - "close (this|the) window"
+    - "shut (this|the) window"
+    - "close {window_id}"
+  slots:
+    window_id: {type: window, optional: true}
+  semantic: true

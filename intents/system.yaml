@@ -1,0 +1,46 @@
+# Core built-in system intents (Phase 2 Step 3).
+- id: time.now
+  handler: time.now
+  risk: safe
+  examples:
+    - "what time is it"
+    - "what's the time"
+    - "what is the time"
+    - "tell me the time"
+    - "current time"
+  semantic: true
+
+- id: date.today
+  handler: date.today
+  risk: safe
+  examples:
+    - "what is the date"
+    - "what's the date"
+    - "what date is it"
+    - "what day is it [today]"
+    - "today's date"
+  semantic: true
+
+- id: calc.eval
+  handler: calc.eval
+  risk: safe
+  examples:
+    - "what is {expression}"
+    - "what's {expression}"
+    - "calculate {expression}"
+    - "compute {expression}"
+  slots:
+    expression:
+      type: expression
+  semantic: false
+
+- id: session.new
+  handler: session.new
+  risk: safe
+  examples:
+    - "new conversation"
+    - "start over"
+    - "forget that"
+    - "start a new conversation"
+    - "reset conversation"
+  semantic: true

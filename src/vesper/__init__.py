@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from vesper!")
+"""Vesper (Jarvis v2) voice assistant package."""

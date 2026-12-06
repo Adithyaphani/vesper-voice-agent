@@ -6,8 +6,10 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from .agent.backend import AgentBackend
 from .bus import EventBus
 from .config import Config
+from .handlers.ctx import Turn
 from .logging import new_turn_id, turn_id_var
 from .protocol import Event, EventType, State, error
+from .session_ids import SessionIds
 from .state import StateMachine
 from .trace import Trace
 
@@ -23,13 +25,28 @@ class Supervisor:
         backend: AgentBackend,
         on_before_idle: Callable[[], None] | None = None,
         listen_reply: Callable[[str], Awaitable[str | None]] | None = None,
+        sessions: SessionIds | None = None,
+        rest_state: Callable[[], State] | None = None,
+        on_turn_done: Callable[[str, bool], None] | None = None,
     ):
         self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
         self._on_before_idle = on_before_idle
         self._listen_reply = listen_reply
+        self._rest_state_fn = rest_state
+        self._on_turn_done = on_turn_done
+        self.sessions = sessions or SessionIds(idle_s=cfg.session.idle_s)
         self._task: asyncio.Task | None = None
         self._reply: asyncio.Future[str] | None = None
         self.turn_id: str | None = None
+        self.session_id: str | None = None
+
+    def rest_state(self) -> State:
+        return self._rest_state_fn() if self._rest_state_fn is not None else State.IDLE
+
+    async def wait_current_turn(self) -> None:
+        if self._task is not None and not self._task.done():
+            with contextlib.suppress(BaseException):
+                await self._task
 
     @property
     def busy(self) -> bool:
@@ -63,6 +80,20 @@ class Supervisor:
         if self._task:
             self._task.cancel()
 
+    def _start_stream(self, turn: Turn) -> AsyncIterator[Event]:
+        try:
+            return self.backend.run(
+                turn.id, turn.utterance, session_id=turn.session_id, turn=turn
+            )
+        except TypeError:
+            return self.backend.run(turn.id, turn.utterance)
+
+    def _resume_stream(self, turn: Turn, reply: str | None) -> AsyncIterator[Event]:
+        try:
+            return self.backend.resume(turn.id, reply, session_id=turn.session_id)
+        except TypeError:
+            return self.backend.resume(turn.id, reply)
+
     async def _run_turn(
         self,
         turn_id: str,
@@ -71,6 +102,15 @@ class Supervisor:
         source: str = "typed",
     ) -> None:
         trace = trace or Trace(turn_id, source=source)
+        session_id = self.sessions.for_turn()
+        self.session_id = session_id
+        turn = Turn(
+            id=turn_id,
+            session_id=session_id,
+            source=source,
+            utterance=text,
+            trace=trace,
+        )
         got_answer = False
         await_total_ms = 0
         ask_count = 0
@@ -78,14 +118,15 @@ class Supervisor:
             async with asyncio.timeout(self.cfg.timeouts.turn_s):
                 self.state.set(State.THINKING, turn_id)
                 trace.mark("agent_start")
-                stream = self.backend.run(turn_id, text)
+                stream = self._start_stream(turn)
                 while True:
                     question, had_answer = await self._drain(stream, turn_id, trace)
+                    self.session_id = turn.session_id
                     got_answer = got_answer or had_answer
                     if question is None:
                         break
                     ask_count += 1
-                    stream, wait_ms = await self._ask(turn_id, question, trace)
+                    stream, wait_ms = await self._ask(turn, question, trace)
                     await_total_ms += wait_ms
             trace.meta["outcome"] = "answer" if got_answer else "error"
         except asyncio.CancelledError:
@@ -103,6 +144,7 @@ class Supervisor:
             log.exception("turn failed")
             self.bus.emit(error(turn_id, "internal", recoverable=True))
         finally:
+            self.sessions.touch()
             if ask_count > 1:
                 trace.marks["await_total_ms"] = await_total_ms
             trace.mark("turn_end")
@@ -117,7 +159,17 @@ class Supervisor:
             self._reply = None
             if self._on_before_idle is not None:
                 self._on_before_idle()
-            self.state.force_idle(turn_id)
+            target = self.rest_state()
+            if target is State.IDLE:
+                self.state.force_idle(turn_id)
+            else:
+                try:
+                    self.state.set(target, turn_id, reason="rest_state")
+                except Exception:  # noqa: BLE001
+                    self.state.force_idle(turn_id)
+            if self._on_turn_done is not None:
+                with contextlib.suppress(Exception):
+                    self._on_turn_done(turn_id, got_answer)
 
     async def _drain(
         self, stream: AsyncIterator[Event], turn_id, trace: Trace
@@ -143,8 +195,9 @@ class Supervisor:
             self.bus.emit(ev)
         return question, got_answer
 
-    async def _ask(self, turn_id, question, trace: Trace | None = None):
+    async def _ask(self, turn: Turn, question: str, trace: Trace | None = None):
         """Wait for a spoken or typed reply, then resume. A timeout still resumes (v1's lesson)."""
+        turn_id = turn.id
         self.state.set(State.AWAITING_REPLY, turn_id)
         start_ms = trace.mark("await_start") if trace is not None else 0
         self._reply = asyncio.get_running_loop().create_future()
@@ -181,4 +234,4 @@ class Supervisor:
                     await voice_task
             end_ms = trace.mark("await_end") if trace is not None else 0
         self.state.set(State.THINKING, turn_id)
-        return self.backend.resume(turn_id, reply), max(0, end_ms - start_ms)
+        return self._resume_stream(turn, reply), max(0, end_ms - start_ms)

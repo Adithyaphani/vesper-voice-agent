@@ -7,6 +7,7 @@ from typing import Protocol
 class SttResult:
     text: str | None  # None means nothing usable was heard
     reason: str  # "final" | "no_speech" | "hard_cap" | "error" | "cancelled"
+    source: str = "cloud"  # "local" | "cloud" | "offline"
 
 
 class Stt(Protocol):

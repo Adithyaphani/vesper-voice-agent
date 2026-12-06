@@ -11,6 +11,7 @@ import numpy as np
 from livekit.wakeword import WakeWordModel
 
 from ..config import Wakeword
+from ..ort import ort_options
 from ..state import StateMachine
 
 log = logging.getLogger(__name__)
@@ -20,13 +21,7 @@ RESULT_KEY = "hey_vesper"  # the one place this key is spelled
 
 
 def _onnx_session_options():
-    from onnxruntime import SessionOptions
-
-    opts = SessionOptions()
-    opts.intra_op_num_threads = 1
-    opts.inter_op_num_threads = 1
-    opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
-    return opts
+    return ort_options()
 
 
 def load_model(path: Path):

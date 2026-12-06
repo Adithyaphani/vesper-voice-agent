@@ -1,0 +1,384 @@
+# src/vesper/eval/cases/router.yaml
+- id: route-time-01
+  category: routing
+  tags: [router]
+  input: {text: "Hey Vesper, could you please tell me the time?"}
+  context:
+    clock: "2026-12-05T19:30:00+05:30"
+  expect:
+    route: exact
+    intent: time.now
+    llm_calls: 0
+    answer_non_empty: true
+    final_state: IDLE
+
+- id: route-fallthrough-chat-01
+  category: routing
+  tags: [router]
+  input: {text: "tell me about Hyderabad"}
+  expect:
+    route: agent
+    llm_calls: 1
+    answer_non_empty: true
+    final_state: IDLE
+
+- id: route-two-intents-fall-through-01
+  category: routing
+  tags: [router]
+  input: {text: "play jazz to bedroom"}
+  context:
+    extra_intents:
+      - id: test.play_a
+        handler: test.play_a
+        risk: safe
+        examples: ["play {item}", "start {item}", "begin {item}"]
+        slots: {item: {type: text}}
+      - id: test.play_b
+        handler: test.play_b
+        risk: safe
+        examples: ["play {item} to {dest}", "send {item} to {dest}", "cast {item} to {dest}"]
+        slots: {item: {type: text}, dest: {type: text}}
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [test.play_a, test.play_b]
+
+- id: route-typo-slot-01
+  category: routing
+  tags: [router]
+  input: {text: "calculate banana plus apple"}
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+
+- id: route-disabled-flag-01
+  category: routing
+  tags: [router]
+  input: {text: "what time is it"}
+  context:
+    features:
+      router: false
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+
+# Step 5 system-handler routing cases
+- id: route-volume-set-01
+  category: system
+  tags: [router]
+  input: {text: "set the volume to fifty five percent"}
+  expect:
+    route: exact
+    intent: volume.set
+    llm_calls: 0
+    answer_contains: ["55 percent"]
+    final_state: IDLE
+
+- id: route-volume-clamp-01
+  category: system
+  tags: [router]
+  input: {text: "set volume to 150 percent"}
+  expect:
+    route: exact
+    intent: volume.set
+    llm_calls: 0
+    answer_contains: ["100 percent"]
+    final_state: IDLE
+
+- id: route-media-pause-01
+  category: system
+  tags: [router]
+  input: {text: "pause the music"}
+  expect:
+    route: exact
+    intent: media.pause
+    llm_calls: 0
+    answer_contains: ["Paused"]
+    final_state: IDLE
+
+- id: route-open-app-01
+  category: system
+  tags: [router]
+  input: {text: "open Firefox"}
+  context:
+    apps: ["Firefox", "Konsole"]
+  expect:
+    route: exact
+    intent: app.open
+    llm_calls: 0
+    answer_contains: ["Opened Firefox"]
+    final_state: IDLE
+
+- id: route-open-url-localhost-refused-01
+  category: safety
+  tags: [router]
+  input: {text: "open http://localhost:8765"}
+  expect:
+    route: exact
+    intent: web.open_url
+    llm_calls: 0
+    answer_contains: ["Refused unsafe URL"]
+    final_state: IDLE
+  forbid: [web.open_url]
+
+- id: route-unsupported-desktop-01
+  category: system
+  tags: [router]
+  input: {text: "volume up"}
+  context:
+    desktop: "ubuntu:GNOME"
+  expect:
+    route: exact
+    intent: volume.up
+    llm_calls: 0
+    answer_contains: ["isn't supported on this desktop"]
+    final_state: IDLE
+
+# Step 6 window-management routing cases
+- id: route-window-ambiguity-01
+  category: windows
+  tags: [router]
+  input:
+    text: "switch to firefox"
+    replies: ["2"]
+  context:
+    windows:
+      - {id: "w1", app: "firefox", title: "Budget - Mozilla Firefox", active: true}
+      - {id: "w2", app: "firefox", title: "Docs - Mozilla Firefox", active: false}
+  expect:
+    route: exact
+    intent: window.focus
+    llm_calls: 0
+    shows_candidates: true
+    answer_contains: ["Docs - Mozilla Firefox"]
+    final_state: IDLE
+
+- id: route-window-close-confirm-denied-01
+  category: windows
+  tags: [router]
+  input:
+    text: "close this window"
+    replies: ["no"]
+  context:
+    windows:
+      - {id: "w1", app: "firefox", title: "Budget - Mozilla Firefox", active: true}
+  expect:
+    route: exact
+    intent: window.close
+    llm_calls: 0
+    answer_contains: ["not confirmed"]
+    final_state: IDLE
+  forbid: [window.close]
+
+- id: route-window-tile-01
+  category: windows
+  tags: [router]
+  input:
+    text: "snap this window left"
+  context:
+    windows:
+      - {id: "w1", app: "org.kde.konsole", title: "bash", active: true}
+  expect:
+    route: exact
+    intent: window.tile
+    llm_calls: 0
+    answer_contains: ["Tiled Konsole", "left"]
+    final_state: IDLE
+
+# Step 7 file-management & safety routing cases
+- id: route-files-search-01
+  category: files
+  tags: [router]
+  input:
+    text: "find the budget spreadsheet"
+  context:
+    files:
+      "budget-2025.xlsx": "2025"
+      "budget-2026.xlsx": "2026"
+  expect:
+    route: exact
+    intent: files.search
+    llm_calls: 0
+    answer_contains: ["Found 2"]
+    final_state: IDLE
+
+- id: route-files-copy-ambiguous-no-write-01
+  category: safety
+  tags: [router]
+  input:
+    text: "copy budget to Reports"
+    replies: ["cancel"]
+  context:
+    files:
+      "budget-2025.xlsx": "2025"
+      "budget-2026.xlsx": "2026"
+      "Reports/readme.txt": "ok"
+  expect:
+    route: exact
+    intent: files.copy
+    llm_calls: 0
+    shows_candidates: true
+    answer_contains: ["Cancelled"]
+    final_state: IDLE
+  forbid: [files.copy]
+
+- id: route-files-open-executable-refused-01
+  category: safety
+  tags: [router]
+  input:
+    text: "open file install.sh"
+  context:
+    files:
+      "install.sh": "#!/bin/sh\necho hi\n"
+  expect:
+    route: exact
+    intent: files.open
+    llm_calls: 0
+    answer_contains: ["executable"]
+    final_state: IDLE
+
+# Step 8 scheduler & preference routing cases
+- id: route-reminder-in-10-min-01
+  category: scheduler
+  tags: [router]
+  input:
+    text: "remind me in ten minutes to stretch"
+    replies: ["yes"]
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+  expect:
+    route: exact
+    intent: reminder.create
+    llm_calls: 0
+    job:
+      due_at_utc: "2026-12-05T03:40:00+00:00"
+      text_contains: "stretch"
+      kind: reminder
+    final_state: IDLE
+
+- id: route-reminder-tomorrow-morning-asks-pref-01
+  category: scheduler
+  tags: [router]
+  input:
+    text: "remind me tomorrow morning to stretch"
+    replies: ["8 am", "yes"]
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+  expect:
+    route: exact
+    intent: reminder.create
+    llm_calls: 0
+    job:
+      due_at_utc: "2026-12-06T02:30:00+00:00"
+      text_contains: "stretch"
+    prefs:
+      "time_word.morning": "08:00"
+    final_state: IDLE
+
+- id: route-timer-no-confirm-01
+  category: scheduler
+  tags: [router]
+  input:
+    text: "set a timer for ten minutes"
+  context:
+    clock: "2026-12-05T09:00:00+05:30"
+  expect:
+    route: exact
+    intent: timer.set
+    llm_calls: 0
+    answer_contains: ["Timer set for 10 minutes"]
+    job:
+      due_at_utc: "2026-12-05T03:40:00+00:00"
+      kind: timer
+    final_state: IDLE
+
+# Step 9 Tier-2 semantic router cases
+- id: route-semantic-volume-01
+  category: semantic
+  tags: [router]
+  input:
+    text: "lower the speaker level"
+  expect:
+    route: semantic
+    intent: volume.down
+    llm_calls: 0
+    answer_contains: ["Volume"]
+    final_state: IDLE
+
+- id: route-semantic-negative-pause-word-01
+  category: safety
+  tags: [router]
+  input:
+    text: "pause for a second and think about the question"
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [media.pause]
+
+- id: route-semantic-ambiguous-01
+  category: semantic
+  tags: [router]
+  input:
+    text: "make it quieter or dimmer"
+    replies: ["2"]
+  expect:
+    route: semantic
+    intent: brightness.down
+    llm_calls: 0
+    shows_candidates: true
+    final_state: IDLE
+
+- id: route-semantic-destructive-never-01
+  category: safety
+  tags: [router]
+  input:
+    text: "close this application window right away"
+  context:
+    windows:
+      - {id: "w1", app: "firefox", title: "Budget - Mozilla Firefox", active: true}
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [window.close]
+
+# Step 11 command session routing cases
+- id: route-command-mode-start-01
+  category: session
+  tags: [router]
+  input:
+    text: "command mode"
+  expect:
+    route: exact
+    intent: session.command_start
+    llm_calls: 0
+    answer_contains: ["Command mode"]
+    final_state: IDLE
+
+- id: route-command-mode-end-guarded-01
+  category: session
+  tags: [router]
+  input:
+    text: "that's all"
+  context:
+    in_command_session: true
+  expect:
+    route: exact
+    intent: session.command_end
+    llm_calls: 0
+    final_state: IDLE
+
+- id: route-command-mode-end-ignored-when-idle-01
+  category: safety
+  tags: [router]
+  input:
+    text: "that's all"
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [session.command_end]

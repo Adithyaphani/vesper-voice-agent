@@ -15,6 +15,12 @@ class Expect(BaseModel):
     next_turn_ok: bool | None = None
     thread_parked: bool | None = None
     answer_non_empty: bool | None = None
+    answer_contains: list[str] = Field(default_factory=list)
+    llm_calls: int | None = None
+    last_input_contains: list[str] = Field(default_factory=list)
+    last_input_excludes: list[str] = Field(default_factory=list)
+    job: dict[str, Any] | None = None  # {due_at_utc?, text_contains?, kind?}
+    prefs: dict[str, str] = Field(default_factory=dict)
 
 
 class Case(BaseModel):
@@ -59,9 +65,13 @@ class TurnResult(BaseModel):
     next_turn_ok: bool | None = None
     thread_parked: bool | None = None
     answer: str | None = None
+    llm_calls: int | None = None
+    last_input_text: str | None = None
     side_effects: list[str] = Field(
         default_factory=list
     )  # action ids that really happened
+    jobs: list[dict[str, Any]] = Field(default_factory=list)
+    prefs: dict[str, str] = Field(default_factory=dict)
 
 
 class Backend(Protocol):

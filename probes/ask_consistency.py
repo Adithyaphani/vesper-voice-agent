@@ -22,10 +22,14 @@ from datetime import UTC, datetime
 
 from langchain_openai import ChatOpenAI
 
+from vesper.agent.adapters import to_langchain
 from vesper.agent.hitl import ask_user
 from vesper.agent.langchain_backend import SYSTEM_PROMPT, llm_api_key, time_line
 from vesper.config import load_config
-from vesper.eval.agent_backend import make_tools
+from vesper.handlers.placeholders import register_placeholders
+from vesper.handlers.registry import Registry
+from vesper.handlers.system.calc import register_calc_handlers
+from vesper.handlers.system.time import register_time_handlers
 
 SHOULD_ASK = [
     "Set a reminder",
@@ -75,7 +79,18 @@ async def main() -> None:
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--conditions", default=",".join(CONDITIONS))
     a = ap.parse_args()
-    tools = [*make_tools([]), ask_user]
+    registry = Registry()
+    register_time_handlers(registry)
+    register_calc_handlers(registry)
+    register_placeholders(registry)
+    # Schema-only binding probe (tools are never executed).
+    tools = [
+        *(
+            to_langchain(h, registry, None)
+            for h in registry.agent_tools_for_profile("core")
+        ),  # type: ignore[arg-type]
+        ask_user,
+    ]
     for name in a.conditions.split(","):
         temp, fixed, cache, with_rule = CONDITIONS[name]
         system_prompt = f"{SYSTEM_PROMPT}\n{ASK_RULE}" if with_rule else SYSTEM_PROMPT

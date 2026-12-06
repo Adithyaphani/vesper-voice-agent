@@ -17,10 +17,21 @@ import aiosqlite
 from langchain_core.tools import tool
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
+from vesper.agent.adapters import tools_for_profile
 from vesper.agent.langchain_backend import LangChainBackend
+from vesper.bus import EventBus
 from vesper.config import load_config
-from vesper.eval.agent_backend import make_tools
+from vesper.db import Db
+from vesper.handlers.audit import AuditLog
+from vesper.handlers.dispatcher import Dispatcher
+from vesper.handlers.placeholders import register_placeholders
+from vesper.handlers.registry import Registry
+from vesper.handlers.system.calc import register_calc_handlers
+from vesper.handlers.system.time import register_time_handlers
+from vesper.handlers.undo import UndoLog
+from vesper.prompts import Prompts
 from vesper.protocol import EventType as T
+from vesper.state import StateMachine
 
 
 @tool
@@ -99,10 +110,21 @@ async def main() -> None:
     cfg = load_config()
     cfg.state_dir.mkdir(parents=True, exist_ok=True)
     conn = await aiosqlite.connect(cfg.state_dir / "agent_try.sqlite")
+    db = Db(cfg.state_dir / "agent_try_vesper.db")
     try:
+        await db.open()
+        bus = EventBus()
+        state = StateMachine(bus)
+        prompts = Prompts(bus, state)
+        registry = Registry()
+        register_time_handlers(registry)
+        register_calc_handlers(registry)
+        register_placeholders(registry)
+        dispatcher = Dispatcher(registry, prompts, bus, AuditLog(db), UndoLog(db))
         saver = AsyncSqliteSaver(conn)
         await saver.setup()
-        backend = LangChainBackend(cfg, [*make_tools([]), boom], saver)
+        tools = [*tools_for_profile(registry, dispatcher, "core"), boom]
+        backend = LangChainBackend(cfg, tools, saver)
         if a.recover:
             ids = await backend.pending_threads()
             print(f"paused threads found: {ids or 'none'}")
@@ -123,6 +145,7 @@ async def main() -> None:
                 break
             await turn(backend, text)
     finally:
+        await db.close()
         await conn.close()  # an open connection keeps the process alive
 
 

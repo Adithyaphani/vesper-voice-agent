@@ -63,6 +63,11 @@ AGENT_STAGES = (
     "wrap_up",
     "agent_total",
 )
+ROUTER_STAGES = (
+    "route",
+    "handler",
+    "total",
+)
 HUMAN_VOICE_STAGES = (
     "wait_to_speak",
     "speech_len",
@@ -199,6 +204,11 @@ def compute_durations(record: dict[str, Any]) -> dict[str, int | float | None]:
     else:
         out["agent_total"] = None
 
+    if "route_start" in m or "tool_start" in m:
+        out["route"] = _diff(m, "route_end", "route_start")
+        out["handler"] = _diff(m, "tool_end", "tool_start")
+        out["total"] = _diff(m, "turn_end", "route_start")
+
     return out
 
 
@@ -308,6 +318,7 @@ def render_report(
     typed = [r for r in kept if r["meta"].get("source") == "typed"]
     asked = [r for r in kept if r["meta"].get("asked")]
     non_asked = [r for r in kept if not r["meta"].get("asked")]
+    router_turns = [r for r in kept if (r["meta"].get("route_tier") or 0) > 0]
     tool_turns = [r for r in non_asked if r["meta"].get("tools")]
     no_tool_turns = [r for r in non_asked if not r["meta"].get("tools")]
 
@@ -356,6 +367,12 @@ def render_report(
             summarize_group(asked, ask_order),
             ask_order,
             len(asked),
+        ),
+        _format_table(
+            "Router Turns (tier 1/2, no LLM)",
+            summarize_group(router_turns, ROUTER_STAGES),
+            ROUTER_STAGES,
+            len(router_turns),
         ),
         _format_slowest(slowest_turns(kept, limit=5)),
     ]

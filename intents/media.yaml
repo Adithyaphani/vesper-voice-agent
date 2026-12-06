@@ -1,0 +1,79 @@
+# Media playback intents (Phase 2 Step 5).
+- id: media.pause
+  handler: media.pause
+  risk: safe
+  examples:
+    - "pause"
+    - "pause [the] (music|movie|video|song|playback)"
+    - "pause my (music|song|video)"
+    - "hold [the] music"
+    - "music pause"
+  semantic: true
+
+- id: media.play
+  handler: media.play
+  risk: safe
+  examples:
+    - "play"
+    - "resume"
+    - "resume [the] (music|movie|video|song|playback)"
+    - "play [the] (music|movie|video|song)"
+    - "unpause [the] music"
+  semantic: true
+
+- id: media.play_pause
+  handler: media.play_pause
+  risk: safe
+  examples:
+    - "play pause"
+    - "toggle playback"
+    - "toggle [the] music"
+    - "toggle media"
+    - "pause or play"
+  semantic: true
+
+- id: media.next
+  handler: media.next
+  risk: safe
+  examples:
+    - "next"
+    - "next (song|track|video|one)"
+    - "skip"
+    - "skip [this] (song|track|one)"
+    - "play [the] next (song|track)"
+  semantic: true
+
+- id: media.previous
+  handler: media.previous
+  risk: safe
+  examples:
+    - "previous"
+    - "previous (song|track|video|one)"
+    - "go back [a] (song|track)"
+    - "last (song|track)"
+    - "play [the] previous (song|track)"
+  semantic: true
+
+- id: media.stop
+  handler: media.stop
+  risk: safe
+  examples:
+    - "stop [the] (music|movie|video|song|playback)"
+    - "stop playing"
+    - "stop media"
+    - "end playback"
+    - "shut off [the] music"
+  semantic: true
+
+- id: media.play_file
+  handler: media.play_file
+  risk: safe
+  examples:
+    - "play track {file_id}"
+    - "play song {file_id}"
+    - "play [the] song {file_id}"
+    - "play [the] track {file_id}"
+    - "play file {file_id}"
+  slots:
+    file_id: {type: track}
+  semantic: false

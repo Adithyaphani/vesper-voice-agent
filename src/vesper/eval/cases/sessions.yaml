@@ -1,0 +1,48 @@
+# src/vesper/eval/cases/sessions.yaml
+- id: session-memory-two-wakes-01
+  category: sessions
+  tags: [smoke, mechanics]
+  input: {text: "my favourite colour is blue"}
+  context:
+    model_script:
+      - "say:Noted, blue."
+      - "say:Your favourite colour is blue."
+  script:
+    - advance_s: 30
+    - turn: "what is my favourite colour"
+  expect:
+    final_state: IDLE
+    thread_parked: false
+    last_input_contains: ["favourite colour is blue"]
+
+- id: session-idle-expiry-01
+  category: sessions
+  tags: [mechanics]
+  input: {text: "my favourite colour is blue"}
+  context:
+    model_script:
+      - "say:Noted, blue."
+      - "say:I don't know your favourite colour."
+  script:
+    - advance_s: 660
+    - turn: "what is my favourite colour"
+  expect:
+    final_state: IDLE
+    thread_parked: false
+    last_input_excludes: ["favourite colour is blue"]
+
+- id: session-new-conversation-01
+  category: sessions
+  tags: [mechanics]
+  input: {text: "my favourite colour is blue"}
+  context:
+    model_script:
+      - "say:Noted, blue."
+      - "say:I don't know your favourite colour."
+  script:
+    - new_session: true
+    - turn: "what is my favourite colour"
+  expect:
+    final_state: IDLE
+    thread_parked: false
+    last_input_excludes: ["favourite colour is blue"]

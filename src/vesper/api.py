@@ -5,15 +5,25 @@ import os
 import secrets
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, WebSocketException, status
-from pydantic import ValidationError
+from fastapi import (
+    FastAPI,
+    Header,
+    HTTPException,
+    WebSocket,
+    WebSocketDisconnect,
+    WebSocketException,
+    status,
+)
+from pydantic import BaseModel, ValidationError
 
 from vesper.bus import EventBus
 from vesper.state import StateMachine
 from vesper.supervisor import Supervisor
 
 from .config import Config
+from .prompts import Prompts
 from .protocol import Command, CommandType, Event, EventType, State, error
 
 log = logging.getLogger(__name__)
@@ -40,6 +50,11 @@ def make_token(path: Path) -> str:
     return token
 
 
+class _PrefSetBody(BaseModel):
+    value: str
+    source: str = "settings"
+
+
 def build_app(
     cfg: Config,
     bus: EventBus,
@@ -48,13 +63,71 @@ def build_app(
     token: str,
     on_ptt,
     on_cancel: Callable[[], None] | None = None,
+    prompts: Prompts | None = None,
+    on_new_session: Callable[[], Any] | None = None,
+    prefs: Any = None,
+    on_ack_reminder: Callable[[str | None], Any] | None = None,
+    on_snooze_reminder: Callable[[str | None, int], Any] | None = None,
+    on_start_command_session: Callable[[], Any] | None = None,
+    on_end_command_session: Callable[[], Any] | None = None,
 ) -> FastAPI:
     ensure_loopback(cfg.api.host)
     app = FastAPI(title="vesper", docs_url=None, redoc_url=None, openapi_url=None)
 
+    def _require_token(authorization: str | None) -> None:
+        supplied = ""
+        if authorization and authorization.startswith("Bearer "):
+            supplied = authorization[len("Bearer ") :].strip()
+        if not secrets.compare_digest(supplied, token):
+            raise HTTPException(status_code=401, detail="unauthorized")
+
     @app.get("/health")
     async def health():
         return {"ok": True, "state": state.get(), "seq": bus.last_seq}
+
+    @app.get("/prefs")
+    async def prefs_list(authorization: str | None = Header(default=None)):
+        _require_token(authorization)
+        if prefs is None:
+            return {"prefs": []}
+        rows = await prefs.list_all()
+        return {
+            "prefs": [
+                {
+                    "key": p.key,
+                    "value": p.value,
+                    "source": p.source,
+                    "updated_at_utc": p.updated_at_utc,
+                }
+                for p in rows
+            ]
+        }
+
+    @app.put("/prefs/{key:path}")
+    async def prefs_set(
+        key: str, body: _PrefSetBody, authorization: str | None = Header(default=None)
+    ):
+        _require_token(authorization)
+        if prefs is None:
+            raise HTTPException(status_code=503, detail="preferences unavailable")
+        try:
+            pref = await prefs.set(key, body.value, body.source)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "key": pref.key,
+            "value": pref.value,
+            "source": pref.source,
+            "updated_at_utc": pref.updated_at_utc,
+        }
+
+    @app.delete("/prefs/{key:path}")
+    async def prefs_delete(key: str, authorization: str | None = Header(default=None)):
+        _require_token(authorization)
+        if prefs is None:
+            raise HTTPException(status_code=503, detail="preferences unavailable")
+        deleted = await prefs.delete(key)
+        return {"deleted": deleted, "key": key}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
@@ -86,7 +159,19 @@ def build_app(
                             )
                         )
                     continue
-                _handle(cmd, state, supervisor, on_ptt, on_cancel)
+                _handle(
+                    cmd,
+                    state,
+                    supervisor,
+                    on_ptt,
+                    on_cancel,
+                    prompts,
+                    on_new_session,
+                    on_ack_reminder,
+                    on_snooze_reminder,
+                    on_start_command_session,
+                    on_end_command_session,
+                )
         except WebSocketDisconnect:
             pass
         except Exception:
@@ -133,19 +218,67 @@ def _handle(
     supervisor: Supervisor,
     on_ptt,
     on_cancel: Callable[[], None] | None = None,
+    prompts: Prompts | None = None,
+    on_new_session: Callable[[], Any] | None = None,
+    on_ack_reminder: Callable[[str | None], Any] | None = None,
+    on_snooze_reminder: Callable[[str | None, int], Any] | None = None,
+    on_start_command_session: Callable[[], Any] | None = None,
+    on_end_command_session: Callable[[], Any] | None = None,
 ) -> None:
     if cmd.type is CommandType.SUBMIT_TEXT:
         text = cmd.data.get("text", "")
         if state.get() == State.AWAITING_REPLY.value:
-            supervisor.reply(text)  # a typed line answers the pending question
+            if prompts is not None and prompts.has_pending():
+                prompts.on_transcript(text)
+            else:
+                supervisor.reply(text)  # a typed line answers the pending question
         else:
             source = cmd.data.get("source", "typed")
             if source not in ("typed", "eval"):
                 source = "typed"
             supervisor.start_text_turn(text, source=source)
+    elif cmd.type is CommandType.CONFIRM:
+        if prompts is not None:
+            prompts.resolve(cmd.data.get("prompt_id"), True)
+    elif cmd.type is CommandType.DENY:
+        if prompts is not None:
+            prompts.resolve(cmd.data.get("prompt_id"), False)
+    elif cmd.type is CommandType.SELECT_CANDIDATE:
+        if prompts is not None:
+            prompts.resolve(
+                cmd.data.get("prompt_id"),
+                {"n": cmd.data.get("n"), "id": cmd.data.get("id")},
+            )
+    elif cmd.type is CommandType.NEW_SESSION:
+        if on_new_session is not None:
+            on_new_session()
+        else:
+            supervisor.sessions.new("user_command")
     elif cmd.type is CommandType.CANCEL_TURN:
+        if prompts is not None:
+            prompts.cancel_turn()
         supervisor.cancel()
         if on_cancel is not None:
             on_cancel()
     elif cmd.type is CommandType.PUSH_TO_TALK:
         on_ptt(cmd.data.get("action", "toggle"))  # "start", "stop" or "toggle"
+    elif cmd.type is CommandType.ACK_REMINDER:
+        if on_ack_reminder is not None:
+            res = on_ack_reminder(cmd.data.get("job_id"))
+            if asyncio.iscoroutine(res):
+                asyncio.create_task(res)
+    elif cmd.type is CommandType.SNOOZE and on_snooze_reminder is not None:
+        minutes = int(cmd.data.get("minutes", 10))
+        res = on_snooze_reminder(cmd.data.get("job_id"), minutes)
+        if asyncio.iscoroutine(res):
+            asyncio.create_task(res)
+    elif (
+        cmd.type is CommandType.START_COMMAND_SESSION
+        and on_start_command_session is not None
+    ):
+        on_start_command_session()
+    elif (
+        cmd.type is CommandType.END_COMMAND_SESSION
+        and on_end_command_session is not None
+    ):
+        on_end_command_session()

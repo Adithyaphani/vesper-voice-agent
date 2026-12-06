@@ -1,0 +1,92 @@
+# File management and undo intents (Phase 2 Step 7).
+- id: files.search
+  handler: files.search
+  risk: safe
+  examples:
+    - "find [the] {query}"
+    - "find file {query}"
+    - "search files for {query}"
+    - "locate [the] {query}"
+  slots:
+    query: {type: text}
+  semantic: true
+
+- id: files.open
+  handler: files.open
+  risk: safe
+  examples:
+    - "open file {file_id}"
+    - "open [the] file {file_id}"
+    - "open {file_id}"
+  slots:
+    file_id: {type: file}
+  semantic: true
+
+- id: files.reveal
+  handler: files.reveal
+  risk: safe
+  examples:
+    - "reveal {file_id}"
+    - "show {file_id} in folder"
+    - "open folder for {file_id}"
+  slots:
+    file_id: {type: file}
+  semantic: true
+
+- id: files.copy
+  handler: files.copy
+  risk: reversible
+  examples:
+    - "copy {file_id} to {folder_id}"
+    - "copy [the] file {file_id} to {folder_id}"
+    - "duplicate {file_id} to {folder_id}"
+  slots:
+    file_id: {type: file_write}
+    folder_id: {type: folder}
+  semantic: true
+
+- id: files.move
+  handler: files.move
+  risk: reversible
+  examples:
+    - "move {file_id} to {folder_id}"
+    - "move [the] file {file_id} to {folder_id}"
+    - "put {file_id} in {folder_id}"
+  slots:
+    file_id: {type: file_write}
+    folder_id: {type: folder}
+  semantic: true
+
+- id: files.rename
+  handler: files.rename
+  risk: reversible
+  examples:
+    - "rename {file_id} to {new_name}"
+    - "rename [the] file {file_id} to {new_name}"
+    - "change name of {file_id} to {new_name}"
+  slots:
+    file_id: {type: file_write}
+    new_name: {type: text}
+  semantic: true
+
+- id: files.trash
+  handler: files.trash
+  risk: reversible
+  examples:
+    - "trash {file_id}"
+    - "delete {file_id}"
+    - "move {file_id} to trash"
+    - "remove [the] file {file_id}"
+  slots:
+    file_id: {type: file_write}
+  semantic: true
+
+- id: undo.last
+  handler: undo.last
+  risk: safe
+  examples:
+    - "undo"
+    - "undo that"
+    - "undo last"
+    - "undo [the] last action"
+  semantic: true

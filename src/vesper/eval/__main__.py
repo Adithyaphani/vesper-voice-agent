@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 
 from .agent_backend import AgentEvalBackend
+from .router_backend import RouterEvalBackend
 from .runner import format_result, load_cases, run_suite
 from .schema import Case, TurnResult
 
@@ -18,6 +19,7 @@ class NullBackend:
 BACKENDS = {
     "none": NullBackend,
     "langchain": AgentEvalBackend,
+    "router": RouterEvalBackend,
 }  # register real backends here as phases land
 CASES = Path(__file__).parent / "cases"
 

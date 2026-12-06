@@ -8,6 +8,7 @@ from textual.app import App, ComposeResult
 from textual.widgets import Footer, Header, Input, RichLog, Static
 
 from ..config import Config, load_config
+from ..protocol import PROTOCOL_VERSION
 
 
 class VesperTui(App):
@@ -27,6 +28,7 @@ class VesperTui(App):
         self.last_seq: int | None = None
         self.state_name = "IDLE"
         self.ws: Any = None
+        self._warned_protocol = False
 
     def compose(self) -> ComposeResult:
         yield Header()
@@ -67,6 +69,12 @@ class VesperTui(App):
         self.last_seq = ev.get("seq", self.last_seq)
         t, d = ev["type"], ev["data"]
         log = self.query_one("#log", RichLog)
+        ev_v = ev.get("v")
+        if not self._warned_protocol and ev_v is not None and ev_v != PROTOCOL_VERSION:
+            self._warned_protocol = True
+            log.write(
+                f"! protocol version mismatch (daemon={ev_v}, client={PROTOCOL_VERSION})"
+            )
         if t == "state_changed":
             self.state_name = d["state"]
             self.query_one("#state", Static).update(f"state: {d['state']}")
@@ -74,10 +82,33 @@ class VesperTui(App):
             log.write(f"[wake: {d.get('source', 'wake')}]")
         elif t == "transcript_final":
             log.write(f"you:    {d['text']}")
+        elif t == "route_decision":
+            log.write(
+                f"  [route tier={d.get('tier')} intent={d.get('intent')} conf={d.get('confidence')}]"
+            )
         elif t == "answer":
             log.write(f"vesper: {d['text']}")
         elif t == "ask_user":
             log.write(f"vesper asks: {d['question']}")
+        elif t == "confirm_request":
+            log.write(f"confirm ({d.get('risk', '')}): {d['text']} [yes/no]")
+        elif t == "candidates":
+            log.write(f"select: {d.get('text', '')}")
+            for i, item in enumerate(d.get("items", []), 1):
+                n = item.get("n", i)
+                label = item.get("label", item.get("id", ""))
+                detail = item.get("detail", "")
+                log.write(f"  {n}. {label}" + (f" ({detail})" if detail else ""))
+        elif t == "action_done":
+            undo_note = (
+                f" [undo #{d['undo_id']}]" if d.get("undo_id") is not None else ""
+            )
+            log.write(f"done:   {d['summary']}{undo_note}")
+        elif t == "prompt_closed":
+            log.write(f"prompt closed ({d.get('reason', 'done')})")
+        elif t == "reminder_fired":
+            late = " (late)" if d.get("late") else ""
+            log.write(f"REMINDER{late}: {d['text']}")
         elif t == "tool_started":
             log.write(f"  -> {d['tool']} {d.get('args_summary', '')}")
         elif t == "tool_finished":
@@ -86,10 +117,17 @@ class VesperTui(App):
             )
         elif t == "error":
             log.write(f"! {d['code']}: {d.get('message', '')}")
+        elif t == "health" and d.get("component") == "stt":
+            if d.get("status") == "degraded":
+                log.write("status: Offline: basic commands only")
+            elif d.get("status") == "ok":
+                log.write("status: Speech service back online")
 
     async def _send_command(self, cmd_type: str, data: dict[str, Any]) -> None:
         if self.ws is not None:
-            await self.ws.send(json.dumps({"type": cmd_type, "data": data}))
+            await self.ws.send(
+                json.dumps({"v": PROTOCOL_VERSION, "type": cmd_type, "data": data})
+            )
 
     async def on_input_submitted(self, event: Input.Submitted) -> None:
         text = event.value.strip()

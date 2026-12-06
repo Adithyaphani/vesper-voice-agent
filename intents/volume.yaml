@@ -1,0 +1,59 @@
+# Volume control intents (Phase 2 Step 5).
+- id: volume.set
+  handler: volume.set
+  risk: safe
+  examples:
+    - "set [the] volume to {level} [percent]"
+    - "volume [to] {level} [percent]"
+    - "change [the] volume to {level} [percent]"
+    - "put [the] volume at {level} [percent]"
+    - "turn [the] volume to {level} [percent]"
+  slots:
+    level: {type: percent}
+  semantic: true
+
+- id: volume.up
+  handler: volume.up
+  risk: safe
+  examples:
+    - "volume up"
+    - "turn [the] volume up"
+    - "louder"
+    - "increase [the] volume"
+    - "raise [the] volume"
+    - "turn up [the] sound"
+  semantic: true
+
+- id: volume.down
+  handler: volume.down
+  risk: safe
+  examples:
+    - "volume down"
+    - "turn [the] volume down"
+    - "quieter"
+    - "decrease [the] volume"
+    - "lower [the] volume"
+    - "turn down [the] sound"
+  semantic: true
+
+- id: volume.mute
+  handler: volume.mute
+  risk: safe
+  examples:
+    - "mute"
+    - "mute [the] (audio|sound|volume)"
+    - "silence [the] audio"
+    - "turn off [the] sound"
+    - "mute speakers"
+  semantic: true
+
+- id: volume.unmute
+  handler: volume.unmute
+  risk: safe
+  examples:
+    - "unmute"
+    - "unmute [the] (audio|sound|volume)"
+    - "turn [the] sound back on"
+    - "turn on [the] sound"
+    - "unmute speakers"
+  semantic: true

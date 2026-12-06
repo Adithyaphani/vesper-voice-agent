@@ -1,0 +1,117 @@
+"""CompositeBackend: plugs the deterministic router ahead of the LLM agent."""
+
+from collections.abc import AsyncIterator
+from typing import Any
+
+from ..agent.langchain_backend import summarize
+from ..bus import EventBus
+from ..config import Features
+from ..handlers.ctx import Turn
+from ..handlers.dispatcher import Dispatcher
+from ..prompts import Prompts
+from ..protocol import Event, EventType
+from .decision import RouteDecision
+
+
+class CompositeBackend:
+    """Implements `AgentBackend` so Supervisor stays agnostic of router vs. LLM."""
+
+    def __init__(
+        self,
+        router: Any,
+        dispatcher: Dispatcher,
+        agent: Any,
+        prompts: Prompts,
+        bus: EventBus,
+        flags: Features,
+        *,
+        semantic_router: Any = None,
+    ):
+        self.router = router
+        self.semantic_router = semantic_router
+        self.dispatcher = dispatcher
+        self.agent = agent
+        self.prompts = prompts
+        self.bus = bus
+        self.flags = flags
+
+    async def run(
+        self,
+        turn_id: str,
+        user_text: str,
+        *,
+        session_id: str | None = None,
+        turn: Turn | None = None,
+    ) -> AsyncIterator[Event]:
+        active_turn = turn or Turn(
+            id=turn_id,
+            session_id=session_id or turn_id,
+            utterance=user_text,
+        )
+        dec = (
+            await self.router.route(active_turn)
+            if self.flags.router
+            else RouteDecision.agent()
+        )
+        if (
+            self.flags.router
+            and not dec.cancelled
+            and dec.tier == 0
+            and self.flags.semantic_router
+            and self.semantic_router is not None
+        ):
+            dec = await self.semantic_router.route(active_turn)
+        if dec.cancelled:
+            yield Event(
+                type=EventType.ANSWER,
+                data={"text": dec.cancel_reason or "Cancelled."},
+            )
+            return
+        if dec.tier == 0 or dec.handler_id is None:
+            async for ev in self.agent.run(
+                turn_id,
+                user_text,
+                session_id=active_turn.session_id,
+                turn=active_turn,
+            ):
+                yield ev
+            return
+
+        yield Event(
+            type=EventType.TOOL_STARTED,
+            data={
+                "tool": dec.handler_id,
+                "args_summary": summarize(dec.args) if dec.args else "",
+            },
+        )
+        result = await self.dispatcher.call(dec.handler_id, dec.args, active_turn)
+        yield Event(
+            type=EventType.TOOL_FINISHED,
+            data={
+                "tool": dec.handler_id,
+                "ok": result.ok,
+                "result_summary": summarize(result.summary),
+            },
+        )
+        yield Event(type=EventType.ANSWER, data={"text": result.summary})
+
+    async def resume(
+        self,
+        turn_id: str,
+        reply: str | None,
+        *,
+        session_id: str | None = None,
+    ) -> AsyncIterator[Event]:
+        if reply is not None and self.prompts.on_transcript(reply):
+            return
+        async for ev in self.agent.resume(turn_id, reply, session_id=session_id):
+            yield ev
+
+    async def pending_question(self, thread_id: str) -> str | None:
+        return await self.agent.pending_question(thread_id)
+
+    async def pending_threads(self) -> list[str]:
+        return await self.agent.pending_threads()
+
+    async def estimate_tokens(self, thread_id: str) -> int:
+        return await self.agent.estimate_tokens(thread_id)

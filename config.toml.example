@@ -1,0 +1,122 @@
+# Copy to ~/.config/vesper/config.toml to override defaults.
+# Every field below shows the built-in default from src/vesper/config.py.
+
+device_index = -1                       # PvRecorder mic index (-1 = system default)
+state_dir = "~/.local/state/vesper"
+data_dir = "~/.local/share/vesper"
+
+[timeouts]
+no_speech_s = 8.0                       # silence timeout after wake cue
+follow_up_s = 15.0                      # timeout waiting for reply to ask_user
+hard_cap_s = 30.0                       # max single utterance length
+turn_s = 90.0                           # max full turn duration
+
+[wakeword]
+model = "~/.local/share/vesper/hey_vesper.onnx"
+threshold = 0.5
+debounce_s = 2.0
+slow_ms = 65.0                          # switch to stride 2 above this rolling avg
+fast_ms = 50.0                          # switch back to stride 1 below this rolling avg
+save_clips = true                       # local wake & near-miss WAV logging
+log_dir = "~/.local/state/vesper/wake"
+cue_wav = "~/.local/share/vesper/cue.wav"
+tick_wav = "~/.local/share/vesper/tick.wav"
+near_miss_threshold = 0.3
+near_miss_interval_s = 10.0
+max_clips = 300                         # rolling clip retention per folder
+
+[llm]
+base_url = "http://127.0.0.1:8080/v1"
+model = "qwen3.5-9b"
+temperature = 0.2
+request_timeout_s = 60.0
+
+[api]
+host = "127.0.0.1"                      # loopback-only (non-loopback is rejected)
+port = 8765
+token_file = "~/.local/state/vesper/token"
+allowed_origins = ["http://127.0.0.1:8765"]
+
+[features]
+router = true
+semantic_router = true
+system_handlers = true
+windows = true
+files = true
+scheduler = true
+local_stt = false
+command_session = true
+conversation = false                    # behind a flag even after G2
+input_injection = false                 # spike only
+speaker_verify = false                  # spike only
+
+[files]
+allowed_roots = ["~/Documents", "~/Downloads", "~/Pictures", "~/Music", "~/Videos", "~/Desktop"]
+deny_paths = [
+    "~/.ssh",
+    "~/.gnupg",
+    "~/.local/share/keyrings",
+    "~/.mozilla",
+    "~/.config/google-chrome",
+    "~/.config/vesper",
+    "~/.local/share/vesper",
+    "~/.local/state/vesper",
+]
+deny_names = [".env", "id_rsa*", "id_ed25519*", "*.pem", "*.key", "*.kdbx"]
+music_dirs = ["~/Music"]
+video_dirs = ["~/Videos"]
+working_set_ttl_s = 120.0
+bookmarks_enabled = false
+pick_hi = 90.0
+pick_margin = 10.0
+pick_floor = 60.0
+
+[router]
+accept = 0.89                           # semantic: run the intent (bge-small-en-v1.5)
+ask = 0.79                              # semantic: numbered "did you mean"; below this, fall through
+embed_model = "models/embed/bge-small-en-v1.5"
+
+[session]
+idle_s = 600.0
+command_idle_s = 20.0
+command_max_s = 600.0
+conversation_idle_s = 8.0
+
+[prompts]
+confirm_s = 15.0
+select_s = 15.0
+
+[scheduler]
+grace_s = 3600.0                        # fire a missed notify job this late, then mark it missed
+repeat_s = 120.0                        # repeat an unacknowledged reminder
+repeat_max = 5
+
+[desktop]
+override = ""                           # e.g. "kde"; empty means detect from XDG_CURRENT_DESKTOP
+search_url = "https://duckduckgo.com/?q={q}"
+
+[volume]
+max_percent = 100
+
+[stt]
+vad = "silero"                          # silero | webrtc
+hangover_ms = 300.0
+silero_model = "models/vad/silero_vad.onnx"
+vosk_model = "models/vosk-model-small-en-in-0.4"
+whisper_model = "base"
+whisper_dir = "models/whisper"
+confidence_floor = 0.7
+max_phrases = 800
+replay_pace_factor = 0.0                # 0 = burst; >0 = Nx real time
+
+[speaker]
+model = "models/speaker/3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
+voiceprint_path = "~/.local/state/vesper/voiceprint.npz"
+threshold = 0.55                        # provisional; gated by features.speaker_verify
+min_audio_s = 1.0
+
+[aliases.apps]
+# browser = "firefox"
+
+[aliases.sites]
+# github = "https://github.com"

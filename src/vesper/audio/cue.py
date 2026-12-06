@@ -40,6 +40,16 @@ def generate_cue_wav(
     return path
 
 
+def generate_tick_wav(path: Path) -> Path:
+    """Write a short 60 ms tick WAV used between commands in COMMAND_SESSION."""
+    return generate_cue_wav(
+        path,
+        duration_s=0.06,
+        freq_hz=1200.0,
+        amplitude=0.18,
+    )
+
+
 class Cue:
     """Plays a short wake chime and waits for it to finish before audio is drained."""
 

@@ -1,0 +1,30 @@
+# System stats and unit conversion intents (Phase 2 Step 5).
+- id: system.stats
+  handler: system.stats
+  risk: safe
+  examples:
+    - "check [my] {kind} [usage]"
+    - "what is [my] {kind} [usage]"
+    - "what's [my] {kind} [usage]"
+    - "show [me] {kind} [stats]"
+    - "{kind} status"
+  slots:
+    kind:
+      type: enum
+      values: ["cpu", "memory", "disk", "battery", "uptime"]
+  semantic: true
+
+- id: units.convert
+  handler: units.convert
+  risk: safe
+  examples:
+    - "convert {value} {from_unit} to {to_unit}"
+    - "how many {to_unit} in {value} {from_unit}"
+    - "how many {to_unit} is {value} {from_unit}"
+    - "{value} {from_unit} to {to_unit}"
+    - "{value} {from_unit} in {to_unit}"
+  slots:
+    value: {type: number}
+    from_unit: {type: text}
+    to_unit: {type: text}
+  semantic: false

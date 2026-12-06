@@ -1,0 +1,21 @@
+# Command session mode intents (Phase 2 Step 11).
+- id: session.command_start
+  handler: session.command_start
+  risk: safe
+  examples:
+    - "command mode"
+    - "start command mode"
+    - "enter command mode"
+    - "begin command session"
+  semantic: false
+
+- id: session.command_end
+  handler: session.command_end
+  risk: safe
+  guard: in_command_session
+  examples:
+    - "that's all"
+    - "stop listening"
+    - "exit command mode"
+    - "end command mode"
+  semantic: false

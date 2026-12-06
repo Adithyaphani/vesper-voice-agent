@@ -2,7 +2,7 @@ import time
 
 
 class CircuitBreaker:
-    """Cloased until `failures` in a row; then ope for `cool_off_s`, then one trial."""
+    """Closed until `failures` in a row; then open for `cool_off_s`, then one trial."""
 
     def __init__(self, failures=3, cool_off_s=60.0):
         self.failures, self.cool_off_s = failures, cool_off_s

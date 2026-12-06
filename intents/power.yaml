@@ -1,0 +1,46 @@
+# Brightness and screen-lock intents (Phase 2 Step 5).
+- id: brightness.set
+  handler: brightness.set
+  risk: safe
+  examples:
+    - "set [the] brightness to {level} [percent]"
+    - "brightness [to] {level} [percent]"
+    - "change [the] brightness to {level} [percent]"
+    - "screen brightness {level} [percent]"
+    - "dim [the] screen to {level} [percent]"
+  slots:
+    level: {type: percent}
+  semantic: true
+
+- id: brightness.up
+  handler: brightness.up
+  risk: safe
+  examples:
+    - "brightness up"
+    - "increase [the] brightness"
+    - "turn [the] brightness up"
+    - "brighter"
+    - "make [the] screen brighter"
+  semantic: true
+
+- id: brightness.down
+  handler: brightness.down
+  risk: safe
+  examples:
+    - "brightness down"
+    - "decrease [the] brightness"
+    - "turn [the] brightness down"
+    - "dimmer"
+    - "dim [the] screen"
+  semantic: true
+
+- id: lock.screen
+  handler: lock.screen
+  risk: safe
+  examples:
+    - "lock [the] screen"
+    - "lock [my] (computer|laptop|pc)"
+    - "lock session"
+    - "screen lock"
+    - "lock now"
+  semantic: true

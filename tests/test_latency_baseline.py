@@ -429,3 +429,38 @@ async def test_session_tags_wake_no_speech_outcome(tmp_path):
         "asked": False,
         "outcome": "no_speech",
     }
+
+
+def test_render_report_includes_router_turns_table():
+    records = [
+        {
+            "turn_id": "r-1",
+            "ts": "2026-12-05T19:00:00+05:30",
+            "meta": {
+                "source": "typed",
+                "tools": ["time.now"],
+                "asked": False,
+                "outcome": "answer",
+                "route_tier": 1,
+                "intent": "time.now",
+            },
+            "marks": {
+                "agent_start": 1,
+                "route_start": 1,
+                "route_end": 2,
+                "tool_start": 2,
+                "tool_end": 4,
+                "answer": 5,
+                "turn_end": 5,
+            },
+        }
+    ]
+    d = compute_durations(records[0])
+    assert d["route"] == 1
+    assert d["handler"] == 2
+    assert d["total"] == 4
+    report = render_report(records)
+    assert "### Router Turns (tier 1/2, no LLM) (turns=1)" in report
+    assert "| `route` |" in report
+    assert "| `handler` |" in report
+    assert "| `total` |" in report
