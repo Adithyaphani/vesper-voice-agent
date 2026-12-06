@@ -363,6 +363,27 @@ async def test_gnome_window_manager_shell_eval_fallback():
         await wm.move_to_desktop("7", 5)
 
 
+def test_sysfs_backlight_device_reader(tmp_path: Path, monkeypatch):
+    from vesper.backends.gnome import brightness as br_mod
+
+    bl = tmp_path / "backlight"
+    dev = bl / "amdgpu_bl2"
+    dev.mkdir(parents=True)
+    (dev / "brightness").write_text("655\n", encoding="utf-8")
+    (dev / "max_brightness").write_text("65535\n", encoding="utf-8")
+    monkeypatch.setattr(br_mod, "_SYSFS_BACKLIGHT", bl, raising=False)
+    # Direct Path patch on the module function
+    orig_path = br_mod.Path
+
+    def _fake_path(p):
+        if str(p) == "/sys/class/backlight":
+            return bl
+        return orig_path(p)
+
+    monkeypatch.setattr(br_mod, "Path", _fake_path)
+    assert br_mod._sysfs_backlight_device() == ("amdgpu_bl2", 655, 65535)
+
+
 async def test_gnome_backend_end_to_end_with_langchain_agent(
     tmp_path: Path, monkeypatch
 ):
