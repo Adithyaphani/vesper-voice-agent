@@ -5,9 +5,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import aiosqlite
 import pytest
 from dbus_fast import MessageType
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
+from vesper.agent.adapters import tools_for_profile
+from vesper.agent.langchain_backend import LangChainBackend
 from vesper.backends.base import Geometry, WindowNotFoundError
 from vesper.backends.gnome import (
     GnomeBrightness,
@@ -19,7 +23,25 @@ from vesper.backends.gnome import (
 )
 from vesper.backends.gnome.windows import _tile_geometry_for_area, _win_from_gnome_dict
 from vesper.backends.select import select_backend
-from vesper.handlers.windows import display_app_name
+from vesper.bus import EventBus
+from vesper.config import Config
+from vesper.db import Db
+from vesper.eval.scripted import ScriptedModel
+from vesper.handlers.audit import AuditLog
+from vesper.handlers.dispatcher import Dispatcher
+from vesper.handlers.registry import Registry
+from vesper.handlers.system import register_system_handlers
+from vesper.handlers.undo import UndoLog
+from vesper.handlers.windows import display_app_name, register_window_handlers
+from vesper.index.apps import AppIndex
+from vesper.index.bookmarks import BookmarkIndex
+from vesper.index.files import FileIndex
+from vesper.index.music import MusicIndex
+from vesper.index.recents import RecentIndex
+from vesper.index.store import EntityStore
+from vesper.prompts import Prompts
+from vesper.protocol import EventType
+from vesper.state import StateMachine
 
 
 @dataclass
@@ -339,3 +361,152 @@ async def test_gnome_window_manager_shell_eval_fallback():
         await wm.close("999")
     with pytest.raises(ValueError, match="only 2 available"):
         await wm.move_to_desktop("7", 5)
+
+
+async def test_gnome_backend_end_to_end_with_langchain_agent(
+    tmp_path: Path, monkeypatch
+):
+    """Verify GNOME adapters execute cleanly through LangChainBackend + tools_for_profile."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / "Pictures").mkdir()
+    calls: list[list[str]] = []
+
+    async def fake_runner(
+        *argv: str, timeout: float = 5.0, stdin: bytes | None = None
+    ) -> tuple[int, str, str]:
+        calls.append(list(argv))
+        if argv[:2] == ("wpctl", "get-volume"):
+            return 0, "Volume: 0.40\n", ""
+        if argv[:2] == ("brightnessctl", "-m"):
+            return 0, "intel_backlight,backlight,100,50%,200\n", ""
+        if argv[:1] == ("gnome-screenshot",):
+            out = Path(argv[argv.index("-f") + 1])
+            out.write_bytes(b"PNG")
+            return 0, "", ""
+        return 0, "", ""
+
+    windows_data = [
+        {
+            "id": 101,
+            "title": "Docs - Firefox",
+            "wm_class": "firefox",
+            "focus": True,
+            "minimized": False,
+            "maximized": 0,
+            "fullscreen": False,
+            "workspace": 0,
+            "window_type": 0,
+        }
+    ]
+
+    def dbus_handler(msg) -> _FakeReply:
+        if msg.member == "List":
+            return _FakeReply(body=[json.dumps(windows_data)])
+        if msg.member == "Activate":
+            return _FakeReply(body=[])
+        return _FakeReply(
+            message_type=MessageType.ERROR,
+            error_name="org.freedesktop.DBus.Error.UnknownMethod",
+            body=["unknown"],
+        )
+
+    fake_dbus = _FakeDbus(dbus_handler)
+    wm = GnomeWindowManager(bus=fake_dbus)  # type: ignore[arg-type]
+
+    db = Db(tmp_path / "vesper.db")
+    conn = await aiosqlite.connect(tmp_path / "checkpoints.sqlite")
+    try:
+        await db.open()
+        cfg = Config(state_dir=tmp_path, data_dir=tmp_path)
+        cfg.files.allowed_roots = [str(tmp_path)]
+        bus = EventBus()
+        sm = StateMachine(bus)
+        prompts = Prompts(bus, sm)
+        recents = RecentIndex(
+            db,
+            roots=cfg.files.allowed_roots,
+            deny_paths=[],
+            deny_names=[],
+            xbel_path=tmp_path / "none.xbel",
+        )
+        store = EntityStore(
+            apps=AppIndex(
+                app_dirs=[], desktop_override="GNOME", recent_ids_fn=recents.recent_ids
+            ),
+            files=FileIndex(
+                db,
+                roots=cfg.files.allowed_roots,
+                deny_paths=[],
+                deny_names=[],
+                recent_ids_fn=recents.recent_ids,
+            ),
+            music=MusicIndex(
+                music_dirs=[],
+                video_dirs=[],
+                allowed_roots=cfg.files.allowed_roots,
+                deny_paths=[],
+                deny_names=[],
+            ),
+            bookmarks=BookmarkIndex(enabled=False),
+            recents=recents,
+        )
+
+        desk, backends = select_backend(
+            env_desktop="ubuntu:GNOME",
+            runner=fake_runner,
+            has_backlight=True,
+            windows=wm,
+        )
+        assert desk == "gnome"
+
+        reg = Registry()
+        register_system_handlers(reg, backends, store, cfg)
+        register_window_handlers(reg, backends)
+        missing = reg.apply_backend(backends)
+        assert missing == []
+
+        disp = Dispatcher(reg, prompts, bus, AuditLog(db), UndoLog(db))
+        tools = tools_for_profile(reg, disp, "core")
+        tool_names = {t.name for t in tools}
+        assert {
+            "volume_set",
+            "brightness_set",
+            "screenshot_take",
+            "windows_list",
+            "window_focus",
+        } <= tool_names
+
+        saver = AsyncSqliteSaver(conn)
+        await saver.setup()
+        script = ScriptedModel(
+            script=[
+                'tool:volume_set:{"level": 65}',
+                'tool:brightness_set:{"level": 70}',
+                'tool:screenshot_take:{"mode": "active"}',
+                "tool:windows_list:{}",
+                "say:Done on GNOME.",
+            ]
+        )
+        backend = LangChainBackend(cfg, tools, saver, llm=script)
+        events = [ev async for ev in backend.run("t-gnome-lc", "set up my desktop")]
+
+        tool_ends = [ev for ev in events if ev.type is EventType.TOOL_FINISHED]
+        answers = [ev for ev in events if ev.type is EventType.ANSWER]
+        assert len(tool_ends) == 4
+        assert all(ev.data.get("ok") is True for ev in tool_ends)
+        assert len(answers) == 1 and answers[0].data["text"] == "Done on GNOME."
+
+        assert [
+            "wpctl",
+            "set-volume",
+            "-l",
+            "1.0",
+            "@DEFAULT_AUDIO_SINK@",
+            "65%",
+        ] in calls
+        assert ["brightnessctl", "set", "70%"] in calls
+        assert any(c[:3] == ["gnome-screenshot", "-w", "-f"] for c in calls)
+        assert any(c[2] == "List" for c in fake_dbus.calls)
+    finally:
+        await db.close()
+        await conn.close()
