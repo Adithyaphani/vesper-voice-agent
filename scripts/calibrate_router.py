@@ -102,11 +102,19 @@ def download_models(root: Path) -> None:
                 print(f"[done] {dest} ({dest.stat().st_size / 1e6:.1f} MB)", flush=True)
 
 
-def split_dataset(
+def load_splits(
     path: Path,
-) -> tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]]:
-    """Deterministic 70% calibration / 30% held-out split stratified per intent and negatives."""
+) -> dict[str, list[tuple[str, str | None]]]:
+    """Load explicit splits (`calibration`, `heldout_v1_seen`, `heldout_v2`) or legacy YAML."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if "calibration" in raw:
+        splits: dict[str, list[tuple[str, str | None]]] = {}
+        for key in ("calibration", "heldout_v1_seen", "heldout_v2"):
+            rows = raw.get(key) or []
+            splits[key] = [(str(r["text"]), r.get("intent")) for r in rows]
+        return splits
+
+    # Legacy positives/negatives format: deterministic 70/30 stratified split
     cal: list[tuple[str, str | None]] = []
     held: list[tuple[str, str | None]] = []
 
@@ -130,7 +138,16 @@ def split_dataset(
         cal.append((p, None))
     for p in negs[cut_n:]:
         held.append((p, None))
-    return cal, held
+    return {"calibration": cal, "heldout_v1_seen": held, "heldout_v2": []}
+
+
+def split_dataset(
+    path: Path,
+) -> tuple[list[tuple[str, str | None]], list[tuple[str, str | None]]]:
+    """Return `(calibration, heldout)` from `path` (uses `heldout_v2` if present, else `heldout_v1_seen`)."""
+    splits = load_splits(path)
+    held = splits["heldout_v2"] or splits["heldout_v1_seen"]
+    return splits["calibration"], held
 
 
 async def load_all_intents(tmp_db: Path):
@@ -428,6 +445,117 @@ async def compare_options(
         )
 
 
+async def recalibrate_calibration_only(
+    model_dir: Path,
+    splits: dict[str, list[tuple[str, str | None]]],
+    intents,
+    bus,
+    prompts,
+    *,
+    eval_heldout: bool = False,
+    chosen_accept: float | None = None,
+    chosen_ask: float | None = None,
+) -> None:
+    """Recalibrate accept (+0.02 margin) and ask on calibration split only; optionally evaluate held-out once."""
+    emb = OnnxEmbedder(model_dir, spec=MODEL_SPECS["bge-small-en-v1.5"])
+    router = SemanticRouter(intents, emb, prompts, bus, accept=0.89, ask=0.79)
+    await router.build_index()
+
+    async def _score(rows):
+        out = []
+        for utt, gold in rows:
+            matches = await router.score(utt)
+            guarded = bool(
+                matches
+                and router.check_compound_guard(utt, matches[0].intent) is not None
+            )
+            out.append(
+                (
+                    utt,
+                    gold,
+                    [(m.intent.definition.id, m.score) for m in matches],
+                    guarded,
+                )
+            )
+        return out
+
+    cal_rows = await _score(splits["calibration"])
+
+    # 1. Find lowest accept with 0 wrong actions on calibration split
+    min_zero_wrong_accept = 0.99
+    for step in range(50, 100):
+        cand = step / 100.0
+        m = evaluate_scores(cal_rows, accept=cand, ask=0.79)
+        if m["direct_wrong"] == 0:
+            min_zero_wrong_accept = cand
+            break
+    safe_accept = round(min(0.99, min_zero_wrong_accept + 0.02), 2)
+
+    # 2. Check ask <= 0.81 for lowest ask with 0 calibration negative asks
+    lowest_zero_neg_ask = 0.81
+    for step in range(81, 69, -1):
+        cand_ask = step / 100.0
+        m = evaluate_scores(cal_rows, accept=safe_accept, ask=cand_ask)
+        if m["ask_neg"] == 0:
+            lowest_zero_neg_ask = cand_ask
+        else:
+            break
+
+    print(
+        f"Calibration-only search: min_zero_wrong_accept={min_zero_wrong_accept:.2f} "
+        f"-> +0.02 safety margin = {safe_accept:.2f}; lowest_zero_neg_ask (<=0.81) = {lowest_zero_neg_ask:.2f}"
+    )
+
+    pairs = [
+        ("baseline 0.89 / 0.79", 0.89, 0.79),
+        (
+            f"min_zero_wrong {min_zero_wrong_accept:.2f} / 0.81",
+            min_zero_wrong_accept,
+            0.81,
+        ),
+        (f"safe_accept {safe_accept:.2f} / 0.79", safe_accept, 0.79),
+        (f"safe_accept {safe_accept:.2f} / 0.80", safe_accept, 0.80),
+        (f"safe_accept {safe_accept:.2f} / 0.81", safe_accept, 0.81),
+    ]
+    print("\n=== Calibration Split Table ===")
+    for label, acc, ask in pairs:
+        m = evaluate_scores(cal_rows, accept=acc, ask=ask)
+        print(
+            f"{label:32s} | wrong={m['direct_wrong']} | ask_neg={m['ask_neg']}/{m['neg_total']} "
+            f"| direct={m['direct_correct']}/{m['pos_total']} ({m['direct_recall'] * 100:5.1f}%) "
+            f"| ask_pos={m['ask_pos_hit']}/{m['pos_total']} ({m['ask_pos_rate'] * 100:5.1f}%) "
+            f"| ft={m['fallthrough_rate'] * 100:5.1f}%"
+        )
+        if m["wrong_examples"]:
+            for u, g, p, sc, mg in m["wrong_examples"]:
+                print(
+                    f"    cal_wrong: {u!r} gold={g} pred={p} score={sc:.4f} margin={mg:.4f}"
+                )
+
+    if not eval_heldout:
+        return
+
+    acc = chosen_accept if chosen_accept is not None else safe_accept
+    ask = chosen_ask if chosen_ask is not None else lowest_zero_neg_ask
+    print(
+        f"\n=== Held-Out Evaluation ONCE for chosen pair accept={acc:.2f}, ask={ask:.2f} ==="
+    )
+    for split_name in ("heldout_v2", "heldout_v1_seen"):
+        h_rows = await _score(splits[split_name])
+        m = evaluate_scores(h_rows, accept=acc, ask=ask)
+        print(
+            f"{split_name:16s} | wrong={m['direct_wrong']} | ask_neg={m['ask_neg']}/{m['neg_total']} "
+            f"| direct={m['direct_correct']}/{m['pos_total']} ({m['direct_recall'] * 100:5.1f}%) "
+            f"| ask_pos={m['ask_pos_hit']}/{m['pos_total']} ({m['ask_pos_rate'] * 100:5.1f}%) "
+            f"| ft={m['fallthrough_rate'] * 100:5.1f}%"
+        )
+        if m["wrong_examples"]:
+            for u, g, p, sc, mg in m["wrong_examples"]:
+                print(
+                    f"    {split_name}_WRONG: {u!r} gold={g} pred={p} score={sc:.4f} margin={mg:.4f}"
+                )
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--download", action="store_true")
@@ -437,6 +565,10 @@ async def main() -> None:
     )
     ap.add_argument("--compare-options", action="store_true")
     ap.add_argument("--higher-ask", type=float, default=0.81)
+    ap.add_argument("--recalibrate", action="store_true")
+    ap.add_argument("--eval-heldout", action="store_true")
+    ap.add_argument("--accept", type=float, default=None)
+    ap.add_argument("--ask", type=float, default=None)
     args = ap.parse_args()
 
     if args.download:
@@ -461,6 +593,20 @@ async def main() -> None:
         }
         dups = [u for u, g in cal + held if g and normalize(u) in t1_examples]
         print(f"Verbatim duplicates against Tier-1 examples: {len(dups)}")
+
+        if args.recalibrate:
+            splits = load_splits(args.fixtures)
+            await recalibrate_calibration_only(
+                args.models_dir / "bge-small-en-v1.5",
+                splits,
+                intents,
+                bus,
+                prompts,
+                eval_heldout=args.eval_heldout,
+                chosen_accept=args.accept,
+                chosen_ask=args.ask,
+            )
+            return
 
         if args.compare_options:
             await compare_options(

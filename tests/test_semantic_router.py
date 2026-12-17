@@ -441,3 +441,52 @@ async def test_compound_guard_config_overrides():
     # 7 tokens <= 3 + 4 -> allowed
     dec_len = await sr.route(Turn(id="t-len", utterance=utt_long))
     assert dec_len.tier == 2 and dec_len.intent == "media.pause"
+
+
+async def test_embedding_cache_isolates_cpu_fingerprints_and_reuses_same_machine(
+    tmp_path,
+):
+    """Different cpu_fingerprints never share cached vectors; restart on the same fingerprint reuses them."""
+    db = Db(tmp_path / "cache.db")
+    try:
+        await db.open()
+        intents = _make_intents()
+        bus = EventBus()
+        sm = StateMachine(bus)
+        prompts = Prompts(bus, sm)
+
+        emb_a = _StubEmbedder({"pause the music": [1.0, 0.0, 0.0, 0.0]})
+        sr_a = SemanticRouter(
+            intents, emb_a, prompts, bus, db=db, cpu_fingerprint="cpu-fp-laptop"
+        )
+        n_a = await sr_a.build_index()
+        assert n_a > 0
+        assert sr_a.last_embedded_count > 0
+        assert len(emb_a.calls) == 1
+
+        # Restart on the SAME machine (same cpu_fingerprint) -> 100% cache hit, embedder not called.
+        emb_a_restart = _StubEmbedder({"pause the music": [0.0, 1.0, 0.0, 0.0]})
+        sr_a_restart = SemanticRouter(
+            intents,
+            emb_a_restart,
+            prompts,
+            bus,
+            db=db,
+            cpu_fingerprint="cpu-fp-laptop",
+        )
+        await sr_a_restart.build_index()
+        assert sr_a_restart.last_embedded_count == 0
+        assert emb_a_restart.calls == []
+
+        # Different machine (different cpu_fingerprint) -> must NOT reuse cached vectors.
+        emb_b = _StubEmbedder({"pause the music": [0.0, 0.0, 1.0, 0.0]})
+        sr_b = SemanticRouter(
+            intents, emb_b, prompts, bus, db=db, cpu_fingerprint="cpu-fp-devpc"
+        )
+        await sr_b.build_index()
+        assert sr_b.last_embedded_count == sr_a.last_embedded_count
+        assert len(emb_b.calls) == 1
+        assert sr_a._matrix is not None and sr_b._matrix is not None
+        assert not np.allclose(sr_a._matrix, sr_b._matrix)
+    finally:
+        await db.close()

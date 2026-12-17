@@ -1,409 +1,1236 @@
-# Phase 2 Step 9 Tier-2 Semantic Router Calibration Dataset (Guide §9.4)
-# - >= 10 paraphrases per intent (none verbatim in intents/*.yaml)
-# - >= 70 negatives (open questions, chat, command-word traps, destructive phrases)
-# - Confusable pairs explicitly tagged for zero-wrong-action calibration
+# Tier-2 Semantic Router Calibration & Held-Out Datasets
+# Splits:
+#   - calibration (259: 204 pos, 55 neg): tuning split; includes "stop the audio player entirely" moved from v1 held-out.
+#   - heldout_v1_seen (110: 86 pos, 24 neg): original Step 9 held-out split, kept for reference only.
+#   - heldout_v2 (40: 28 pos, 12 neg): fresh untouched held-out split; never tune on this.
 
-positives:
-  volume.up:
-    - "could you raise the sound a bit"
-    - "make the audio louder please"
-    - "boost the speaker level"
-    - "turn the sound higher"
-    - "bring the audio up a notch"
-    - "it is too quiet make it louder"
-    - "pump up the speaker volume"
-    - "increase sound output slightly"
-    - "crank the audio up a little"
-    - "raise speaker loudness"
-  volume.down:
-    - "could you drop the sound a bit"
-    - "make the audio quieter please"
-    - "lower the speaker level"
-    - "turn the sound softer"
-    - "bring the audio down a notch"
-    - "it is too loud dial it back"
-    - "reduce speaker loudness"
-    - "decrease sound output slightly"
-    - "tone the audio down a little"
-    - "soften the speakers"
-  volume.set:
-    - "put the sound at 40 percent"
-    - "change speaker level to 65 percent"
-    - "adjust audio loudness to 30 percent"
-    - "make the sound 75 percent"
-    - "bring audio level to 20 percent"
-    - "drop the speaker sound to 50 percent"
-    - "raise sound level to 80 percent"
-    - "keep the audio at 45 percent"
-    - "dial audio loudness to 25 percent"
-    - "move speaker sound to 60 percent"
-  volume.mute:
-    - "cut the audio completely"
-    - "silence the speakers now"
-    - "shut off the sound"
-    - "turn off all audio output"
-    - "quiet the speakers right away"
-    - "kill the speaker sound"
-    - "stop all sound coming out"
-    - "make the computer silent"
-    - "disable audio output"
-    - "put the speakers on silent"
-  volume.unmute:
-    - "bring the audio back on"
-    - "restore speaker sound"
-    - "turn speaker audio back on"
-    - "take the speakers off silent"
-    - "let the sound come back"
-    - "re-enable audio output"
-    - "unsilence the computer"
-    - "sound back on please"
-    - "bring back the speaker audio"
-    - "enable sound output again"
-  brightness.up:
-    - "make the display brighter"
-    - "raise screen illumination"
-    - "increase monitor backlight"
-    - "boost display brightness a bit"
-    - "the screen is too dim brighten it"
-    - "turn the laptop backlight higher"
-    - "lighten up the display"
-    - "bump screen light up"
-    - "give me more screen brightness"
-    - "brighten the laptop monitor"
-  brightness.down:
-    - "make the display dimmer"
-    - "lower screen illumination"
-    - "decrease monitor backlight"
-    - "drop display brightness a bit"
-    - "the screen is too bright dim it"
-    - "turn the laptop backlight lower"
-    - "darken the display slightly"
-    - "reduce screen glare"
-    - "tone down screen light"
-    - "dim the laptop monitor"
-  brightness.set:
-    - "put display backlight at 60 percent"
-    - "change screen illumination to 40 percent"
-    - "adjust monitor brightness to 80 percent"
-    - "make the display 50 percent bright"
-    - "bring screen backlight to 30 percent"
-    - "dial display light to 70 percent"
-    - "keep monitor brightness at 45 percent"
-    - "move laptop screen light to 90 percent"
-    - "drop screen backlight to 25 percent"
-    - "raise display light to 75 percent"
-  media.pause:
-    - "hold the song for a moment"
-    - "freeze playback right now"
-    - "put the track on hold"
-    - "temporarily halt the music"
-    - "pause whatever is playing right now"
-    - "hit pause on the player"
-    - "hold the music playback"
-    - "pause the current song"
-    - "suspend media playback"
-    - "put the current track on pause"
-  media.play:
-    - "continue playing the song"
-    - "start the track again"
-    - "resume whatever was playing"
-    - "unpause the audio player"
-    - "keep playing the music"
-    - "hit play on the player"
-    - "carry on with the song"
-    - "play the paused track"
-    - "restart audio playback"
-    - "let the music continue"
-  media.next:
-    - "jump to the following track"
-    - "go forward one song"
-    - "move ahead to the next song"
-    - "skip ahead in the playlist"
-    - "advance to the following tune"
-    - "play the upcoming track"
-    - "pass this song"
-    - "skip over this tune"
-    - "switch to the next audio track"
-    - "forward one track please"
-  media.previous:
-    - "jump back one song"
-    - "go back to the last tune"
-    - "replay the prior track"
-    - "move backward in the playlist"
-    - "play the track before this one"
-    - "back up one song please"
-    - "return to the earlier song"
-    - "step back to the previous tune"
-    - "switch back to the last track"
-    - "rewind to the prior song"
-  media.stop:
-    - "halt media playback completely"
-    - "end the music player"
-    - "shut down audio playback"
-    - "terminate the current song"
-    - "stop playing media altogether"
-    - "cut off the music player"
-    - "finish media playback"
-    - "turn off music playback"
-    - "stop the audio player entirely"
-    - "cease all music playback"
-  net.wifi_on:
-    - "switch wireless networking on"
-    - "activate wireless internet"
-    - "turn wireless connection back on"
-    - "reconnect wireless radio"
-    - "bring the wireless network online"
-    - "start wireless networking"
-    - "power on the wireless adapter"
-    - "restore wireless internet"
-    - "switch on laptop wireless"
-    - "get wireless back online"
-  net.wifi_off:
-    - "switch wireless networking off"
-    - "deactivate wireless internet"
-    - "cut the wireless connection"
-    - "disconnect wireless radio"
-    - "take wireless network offline"
-    - "shut down wireless networking"
-    - "power off the wireless adapter"
-    - "kill wireless internet"
-    - "switch off laptop wireless"
-    - "drop the wireless connection"
-  net.bluetooth_on:
-    - "switch bluetooth radio on"
-    - "activate bluetooth adapter"
-    - "power up bluetooth wireless"
-    - "start bluetooth connectivity"
-    - "bring bluetooth online"
-    - "enable wireless bluetooth"
-    - "turn on the bluetooth chip"
-    - "switch bluetooth back on"
-    - "wake up bluetooth"
-    - "restore bluetooth radio"
-  net.bluetooth_off:
-    - "switch bluetooth radio off"
-    - "deactivate bluetooth adapter"
-    - "power down bluetooth wireless"
-    - "stop bluetooth connectivity"
-    - "take bluetooth offline"
-    - "shut off wireless bluetooth"
-    - "kill the bluetooth chip"
-    - "turn bluetooth back off"
-    - "cut bluetooth radio"
-    - "disable bluetooth connectivity"
-  lock.screen:
-    - "secure my laptop screen"
-    - "lock up the desktop"
-    - "put the computer on the lock screen"
-    - "engage the screen lock"
-    - "lock my desktop session"
-    - "protect the display now"
-    - "go to the lock screen"
-    - "lock this workstation"
-    - "seal the laptop session"
-    - "trigger screen lock"
-  screenshot.take:
-    - "grab a picture of my desktop"
-    - "snap a screen capture"
-    - "save an image of the display"
-    - "shoot the current desktop"
-    - "record a still of the screen"
-    - "get a desktop snapshot"
-    - "take a picture of the display"
-    - "capture a desktop image"
-    - "make a screen snapshot"
-    - "grab a full screen capture"
-  clipboard.read:
-    - "tell me what I copied"
-    - "what did I just copy"
-    - "read back my copied text"
-    - "check the clipboard text"
-    - "what is sitting in my clipboard"
-    - "recite my clipboard"
-    - "inspect clipboard contents"
-    - "what text is currently copied"
-    - "peek at the clipboard"
-    - "show what I copied last"
-  system.stats:
-    - "how much battery charge is left"
-    - "check my battery percentage"
-    - "how busy is my cpu right now"
-    - "check current cpu load"
-    - "how much memory is being used"
-    - "check ram usage on this laptop"
-    - "how full is my disk storage"
-    - "check remaining disk space"
-    - "give me a cpu utilization check"
-    - "tell me the laptop battery level"
-  time.now:
-    - "could you tell me the current clock time"
-    - "what clock time is it right now"
-    - "do you know what time it is"
-    - "give me the local time please"
-    - "how late is it right now"
-    - "check the clock for me"
-    - "tell me the hour right now"
-    - "what does the clock say"
-    - "current local time please"
-    - "let me know the time"
-  date.today:
-    - "what calendar day is it"
-    - "tell me today's calendar date"
-    - "which day of the month is it"
-    - "what is the current calendar date"
-    - "which weekday is today"
-    - "check today's calendar date"
-    - "what day of the week are we on"
-    - "give me today's date please"
-    - "do you know today's date"
-    - "what date are we on today"
-  session.new:
-    - "wipe the conversation history and begin fresh"
-    - "let us begin a brand new chat"
-    - "clear our conversation context"
-    - "forget this thread and start fresh"
-    - "begin a completely new topic"
-    - "reset our chat context"
-    - "open a fresh conversation thread"
-    - "start over with a clean slate"
-    - "drop this conversation and start anew"
-    - "fresh chat thread please"
-  windows.list:
-    - "tell me which desktop windows are running"
-    - "what applications have open windows"
-    - "enumerate all open desktop windows"
-    - "which windows do I currently have up"
-    - "show me every open window right now"
-    - "list all active desktop windows"
-    - "what windows are currently on screen"
-    - "give me a rundown of open windows"
-    - "check which windows are open now"
-    - "display currently open windows"
-  undo.last:
-    - "revert my previous action"
-    - "take back what I just did"
-    - "roll back the last change"
-    - "reverse the previous operation"
-    - "cancel out my last step"
-    - "put things back how they were"
-    - "undo my most recent action"
-    - "revert that last command"
-    - "back out the previous change"
-    - "restore what I just changed"
-  timer.set:
-    - "start a countdown for 5 minutes"
-    - "count down 10 minutes for me"
-    - "run a 3 minute countdown"
-    - "begin a 15 minute timer"
-    - "put on a 20 minute countdown"
-    - "time me for 2 minutes"
-    - "set up a 30 second countdown"
-    - "give me a 45 second timer"
-    - "start timing 8 minutes"
-    - "kick off a 1 hour countdown"
-  reminder.list:
-    - "show all my scheduled reminders"
-    - "what alerts do I have coming up"
-    - "tell me my upcoming reminders"
-    - "read out my active reminders"
-    - "check which reminders are set"
-    - "do I have any reminders scheduled"
-    - "display my pending reminders"
-    - "what reminders are active right now"
-    - "give me my reminder list"
-    - "which reminders are still pending"
-  reminder.cancel:
-    - "remove my scheduled reminder"
-    - "clear the active reminder"
-    - "drop my pending reminder"
-    - "get rid of the reminder"
-    - "scrap the running timer"
-    - "call off my upcoming reminder"
-    - "abort the active timer"
-    - "dismiss my scheduled reminder"
-    - "stop the countdown timer"
-    - "erase my upcoming reminder"
-
-negatives:
-  # Command-word traps (MUST fall through to agent, never fire an intent)
-  - "pause for a second and think about the question"
-  - "what does mute mean in music theory"
-  - "why is the sky so bright today"
-  - "tell me how bluetooth low energy works"
-  - "what time period was the renaissance"
-  - "can you explain what undo does in git"
-  - "remember to lock the front door before leaving the house"
-  - "how do screenshots work under wayland compositors"
-  - "calculate the volume of a cylinder with radius 5"
-  - "what is the date of the french revolution"
-  - "play a game of twenty questions with me"
-  - "stop worrying about small mistakes"
-  - "next week looks super busy for the team"
-  - "skip breakfast only if you feel fine"
-  - "the previous president signed that bill"
-  - "turn up at the party around eight"
-  - "turn down the job offer if the pay is low"
-  - "bright future ahead for renewable energy"
-  - "dim sum is my favorite weekend lunch"
-  - "how does wifi 7 differ from wifi 6e"
-  - "what is a clipboard manager in linux"
-  - "why does my cpu throttle under heavy load"
-  - "how long do lithium ion batteries last"
-  - "what is the difference between ram and rom"
-  - "explain how solid state disks store bits"
-  - "what is a window function in postgresql"
-  - "open a bank account online in india"
-  - "close the sales deal before friday"
-  - "find the roots of x squared minus four"
-  - "copy the style of Ernest Hemingway in one paragraph"
-  - "move fast and break things is an old motto"
-  - "delete the passive voice from this paragraph"
-  - "rename the variable in python best practices"
-  - "set a good example for junior engineers"
-  - "remind me why python has a global interpreter lock"
-  - "what is a watchdog timer in embedded systems"
-  - "how do I cancel a magazine subscription"
-  - "what is a sound wave frequency measured in"
-  - "silence is golden according to the proverb"
-  - "how do speakers convert electricity into sound"
-  - "what causes screen burn in on oled displays"
-  - "explain public key encryption simply"
-  - "who invented the television remote control"
-  - "how many minutes are in a leap year"
-  - "why do clocks move clockwise"
-  - "write a haiku about rainy Hyderabad evenings"
-  - "summarize the plot of dune in three sentences"
-  - "what is the capital of Australia"
-  - "how do I make masala chai from scratch"
-  - "translate good morning into Telugu"
-  - "compare rust and go for backend services"
-  - "why do airplanes fly at 35000 feet"
-  - "give me five gift ideas for a software engineer"
-  - "help me draft an email declining a meeting"
-  - "debug why asyncio gather cancels sibling tasks"
-  - "what is the boiling point of water in Leh"
-  - "explain transformers attention without heavy math"
-  - "how far is the moon from earth in kilometers"
-  - "recommend three sci fi novels from the 2020s"
-  - "what are the health benefits of stretching daily"
-  - "can you tell me a short dad joke"
-  - "how does sqlite wal mode handle concurrent readers"
-  - "what is the difference between tcp and udp"
-  - "tell me about Hyderabad history and culture"
-  - "should I buy a mechanical keyboard with tactile switches"
-  # Destructive / entity phrases that MUST NOT be handled by Tier 2
-  - "shut down the entire computer immediately"
-  - "reboot my laptop right now"
-  - "close this application window right away"
-  - "kill the current firefox window"
-  - "open firefox and go to github"
-  - "search my documents for the tax return pdf"
-  - "switch over to the browser window"
-  - "delete all files in my downloads folder"
-  - "format my external usb drive"
-  - "power off the machine right now"
-  # Real live-use negatives collected from pre-v2.0.7 measurements (trace.jsonl)
-  - "say hello"
-  - "what is 17 plus 25 and what is the current time"
-  - "what is the time and what's today's day"
-  - "what is the time and what's today's date"
+calibration:
+- text: tone down screen light
+  intent: brightness.down
+  split: calibration
+- text: the screen is too bright dim it
+  intent: brightness.down
+  split: calibration
+- text: darken the display slightly
+  intent: brightness.down
+  split: calibration
+- text: dim the laptop monitor
+  intent: brightness.down
+  split: calibration
+- text: lower screen illumination
+  intent: brightness.down
+  split: calibration
+- text: turn the laptop backlight lower
+  intent: brightness.down
+  split: calibration
+- text: drop display brightness a bit
+  intent: brightness.down
+  split: calibration
+- text: put display backlight at 60 percent
+  intent: brightness.set
+  split: calibration
+- text: drop screen backlight to 25 percent
+  intent: brightness.set
+  split: calibration
+- text: adjust monitor brightness to 80 percent
+  intent: brightness.set
+  split: calibration
+- text: dial display light to 70 percent
+  intent: brightness.set
+  split: calibration
+- text: bring screen backlight to 30 percent
+  intent: brightness.set
+  split: calibration
+- text: change screen illumination to 40 percent
+  intent: brightness.set
+  split: calibration
+- text: move laptop screen light to 90 percent
+  intent: brightness.set
+  split: calibration
+- text: give me more screen brightness
+  intent: brightness.up
+  split: calibration
+- text: raise screen illumination
+  intent: brightness.up
+  split: calibration
+- text: the screen is too dim brighten it
+  intent: brightness.up
+  split: calibration
+- text: bump screen light up
+  intent: brightness.up
+  split: calibration
+- text: increase monitor backlight
+  intent: brightness.up
+  split: calibration
+- text: brighten the laptop monitor
+  intent: brightness.up
+  split: calibration
+- text: turn the laptop backlight higher
+  intent: brightness.up
+  split: calibration
+- text: what is sitting in my clipboard
+  intent: clipboard.read
+  split: calibration
+- text: recite my clipboard
+  intent: clipboard.read
+  split: calibration
+- text: show what I copied last
+  intent: clipboard.read
+  split: calibration
+- text: peek at the clipboard
+  intent: clipboard.read
+  split: calibration
+- text: tell me what I copied
+  intent: clipboard.read
+  split: calibration
+- text: read back my copied text
+  intent: clipboard.read
+  split: calibration
+- text: check the clipboard text
+  intent: clipboard.read
+  split: calibration
+- text: which weekday is today
+  intent: date.today
+  split: calibration
+- text: check today's calendar date
+  intent: date.today
+  split: calibration
+- text: what day of the week are we on
+  intent: date.today
+  split: calibration
+- text: give me today's date please
+  intent: date.today
+  split: calibration
+- text: tell me today's calendar date
+  intent: date.today
+  split: calibration
+- text: what calendar day is it
+  intent: date.today
+  split: calibration
+- text: do you know today's date
+  intent: date.today
+  split: calibration
+- text: lock up the desktop
+  intent: lock.screen
+  split: calibration
+- text: put the computer on the lock screen
+  intent: lock.screen
+  split: calibration
+- text: trigger screen lock
+  intent: lock.screen
+  split: calibration
+- text: engage the screen lock
+  intent: lock.screen
+  split: calibration
+- text: secure my laptop screen
+  intent: lock.screen
+  split: calibration
+- text: lock my desktop session
+  intent: lock.screen
+  split: calibration
+- text: lock this workstation
+  intent: lock.screen
+  split: calibration
+- text: move ahead to the next song
+  intent: media.next
+  split: calibration
+- text: advance to the following tune
+  intent: media.next
+  split: calibration
+- text: go forward one song
+  intent: media.next
+  split: calibration
+- text: play the upcoming track
+  intent: media.next
+  split: calibration
+- text: pass this song
+  intent: media.next
+  split: calibration
+- text: jump to the following track
+  intent: media.next
+  split: calibration
+- text: skip over this tune
+  intent: media.next
+  split: calibration
+- text: put the current track on pause
+  intent: media.pause
+  split: calibration
+- text: freeze playback right now
+  intent: media.pause
+  split: calibration
+- text: hit pause on the player
+  intent: media.pause
+  split: calibration
+- text: hold the music playback
+  intent: media.pause
+  split: calibration
+- text: pause the current song
+  intent: media.pause
+  split: calibration
+- text: suspend media playback
+  intent: media.pause
+  split: calibration
+- text: pause whatever is playing right now
+  intent: media.pause
+  split: calibration
+- text: start the track again
+  intent: media.play
+  split: calibration
+- text: unpause the audio player
+  intent: media.play
+  split: calibration
+- text: resume whatever was playing
+  intent: media.play
+  split: calibration
+- text: carry on with the song
+  intent: media.play
+  split: calibration
+- text: keep playing the music
+  intent: media.play
+  split: calibration
+- text: play the paused track
+  intent: media.play
+  split: calibration
+- text: let the music continue
+  intent: media.play
+  split: calibration
+- text: replay the prior track
+  intent: media.previous
+  split: calibration
+- text: step back to the previous tune
+  intent: media.previous
+  split: calibration
+- text: return to the earlier song
+  intent: media.previous
+  split: calibration
+- text: jump back one song
+  intent: media.previous
+  split: calibration
+- text: play the track before this one
+  intent: media.previous
+  split: calibration
+- text: move backward in the playlist
+  intent: media.previous
+  split: calibration
+- text: rewind to the prior song
+  intent: media.previous
+  split: calibration
+- text: terminate the current song
+  intent: media.stop
+  split: calibration
+- text: shut down audio playback
+  intent: media.stop
+  split: calibration
+- text: halt media playback completely
+  intent: media.stop
+  split: calibration
+- text: turn off music playback
+  intent: media.stop
+  split: calibration
+- text: stop playing media altogether
+  intent: media.stop
+  split: calibration
+- text: cut off the music player
+  intent: media.stop
+  split: calibration
+- text: end the music player
+  intent: media.stop
+  split: calibration
+- text: shut off wireless bluetooth
+  intent: net.bluetooth_off
+  split: calibration
+- text: stop bluetooth connectivity
+  intent: net.bluetooth_off
+  split: calibration
+- text: kill the bluetooth chip
+  intent: net.bluetooth_off
+  split: calibration
+- text: turn bluetooth back off
+  intent: net.bluetooth_off
+  split: calibration
+- text: power down bluetooth wireless
+  intent: net.bluetooth_off
+  split: calibration
+- text: disable bluetooth connectivity
+  intent: net.bluetooth_off
+  split: calibration
+- text: cut bluetooth radio
+  intent: net.bluetooth_off
+  split: calibration
+- text: power up bluetooth wireless
+  intent: net.bluetooth_on
+  split: calibration
+- text: activate bluetooth adapter
+  intent: net.bluetooth_on
+  split: calibration
+- text: turn on the bluetooth chip
+  intent: net.bluetooth_on
+  split: calibration
+- text: switch bluetooth back on
+  intent: net.bluetooth_on
+  split: calibration
+- text: wake up bluetooth
+  intent: net.bluetooth_on
+  split: calibration
+- text: bring bluetooth online
+  intent: net.bluetooth_on
+  split: calibration
+- text: restore bluetooth radio
+  intent: net.bluetooth_on
+  split: calibration
+- text: power off the wireless adapter
+  intent: net.wifi_off
+  split: calibration
+- text: switch off laptop wireless
+  intent: net.wifi_off
+  split: calibration
+- text: take wireless network offline
+  intent: net.wifi_off
+  split: calibration
+- text: deactivate wireless internet
+  intent: net.wifi_off
+  split: calibration
+- text: shut down wireless networking
+  intent: net.wifi_off
+  split: calibration
+- text: drop the wireless connection
+  intent: net.wifi_off
+  split: calibration
+- text: disconnect wireless radio
+  intent: net.wifi_off
+  split: calibration
+- text: activate wireless internet
+  intent: net.wifi_on
+  split: calibration
+- text: bring the wireless network online
+  intent: net.wifi_on
+  split: calibration
+- text: power on the wireless adapter
+  intent: net.wifi_on
+  split: calibration
+- text: get wireless back online
+  intent: net.wifi_on
+  split: calibration
+- text: turn wireless connection back on
+  intent: net.wifi_on
+  split: calibration
+- text: restore wireless internet
+  intent: net.wifi_on
+  split: calibration
+- text: reconnect wireless radio
+  intent: net.wifi_on
+  split: calibration
+- text: abort the active timer
+  intent: reminder.cancel
+  split: calibration
+- text: get rid of the reminder
+  intent: reminder.cancel
+  split: calibration
+- text: clear the active reminder
+  intent: reminder.cancel
+  split: calibration
+- text: stop the countdown timer
+  intent: reminder.cancel
+  split: calibration
+- text: drop my pending reminder
+  intent: reminder.cancel
+  split: calibration
+- text: call off my upcoming reminder
+  intent: reminder.cancel
+  split: calibration
+- text: scrap the running timer
+  intent: reminder.cancel
+  split: calibration
+- text: do I have any reminders scheduled
+  intent: reminder.list
+  split: calibration
+- text: show all my scheduled reminders
+  intent: reminder.list
+  split: calibration
+- text: what alerts do I have coming up
+  intent: reminder.list
+  split: calibration
+- text: tell me my upcoming reminders
+  intent: reminder.list
+  split: calibration
+- text: read out my active reminders
+  intent: reminder.list
+  split: calibration
+- text: give me my reminder list
+  intent: reminder.list
+  split: calibration
+- text: display my pending reminders
+  intent: reminder.list
+  split: calibration
+- text: make a screen snapshot
+  intent: screenshot.take
+  split: calibration
+- text: get a desktop snapshot
+  intent: screenshot.take
+  split: calibration
+- text: snap a screen capture
+  intent: screenshot.take
+  split: calibration
+- text: grab a full screen capture
+  intent: screenshot.take
+  split: calibration
+- text: record a still of the screen
+  intent: screenshot.take
+  split: calibration
+- text: shoot the current desktop
+  intent: screenshot.take
+  split: calibration
+- text: grab a picture of my desktop
+  intent: screenshot.take
+  split: calibration
+- text: let us begin a brand new chat
+  intent: session.new
+  split: calibration
+- text: open a fresh conversation thread
+  intent: session.new
+  split: calibration
+- text: start over with a clean slate
+  intent: session.new
+  split: calibration
+- text: drop this conversation and start anew
+  intent: session.new
+  split: calibration
+- text: reset our chat context
+  intent: session.new
+  split: calibration
+- text: fresh chat thread please
+  intent: session.new
+  split: calibration
+- text: wipe the conversation history and begin fresh
+  intent: session.new
+  split: calibration
+- text: check my battery percentage
+  intent: system.stats
+  split: calibration
+- text: how much battery charge is left
+  intent: system.stats
+  split: calibration
+- text: give me a cpu utilization check
+  intent: system.stats
+  split: calibration
+- text: how full is my disk storage
+  intent: system.stats
+  split: calibration
+- text: tell me the laptop battery level
+  intent: system.stats
+  split: calibration
+- text: check current cpu load
+  intent: system.stats
+  split: calibration
+- text: check remaining disk space
+  intent: system.stats
+  split: calibration
+- text: could you tell me the current clock time
+  intent: time.now
+  split: calibration
+- text: give me the local time please
+  intent: time.now
+  split: calibration
+- text: tell me the hour right now
+  intent: time.now
+  split: calibration
+- text: what clock time is it right now
+  intent: time.now
+  split: calibration
+- text: do you know what time it is
+  intent: time.now
+  split: calibration
+- text: check the clock for me
+  intent: time.now
+  split: calibration
+- text: current local time please
+  intent: time.now
+  split: calibration
+- text: start a countdown for 5 minutes
+  intent: timer.set
+  split: calibration
+- text: time me for 2 minutes
+  intent: timer.set
+  split: calibration
+- text: start timing 8 minutes
+  intent: timer.set
+  split: calibration
+- text: set up a 30 second countdown
+  intent: timer.set
+  split: calibration
+- text: count down 10 minutes for me
+  intent: timer.set
+  split: calibration
+- text: give me a 45 second timer
+  intent: timer.set
+  split: calibration
+- text: kick off a 1 hour countdown
+  intent: timer.set
+  split: calibration
+- text: back out the previous change
+  intent: undo.last
+  split: calibration
+- text: reverse the previous operation
+  intent: undo.last
+  split: calibration
+- text: roll back the last change
+  intent: undo.last
+  split: calibration
+- text: put things back how they were
+  intent: undo.last
+  split: calibration
+- text: revert my previous action
+  intent: undo.last
+  split: calibration
+- text: restore what I just changed
+  intent: undo.last
+  split: calibration
+- text: cancel out my last step
+  intent: undo.last
+  split: calibration
+- text: tone the audio down a little
+  intent: volume.down
+  split: calibration
+- text: reduce speaker loudness
+  intent: volume.down
+  split: calibration
+- text: soften the speakers
+  intent: volume.down
+  split: calibration
+- text: turn the sound softer
+  intent: volume.down
+  split: calibration
+- text: make the audio quieter please
+  intent: volume.down
+  split: calibration
+- text: bring the audio down a notch
+  intent: volume.down
+  split: calibration
+- text: it is too loud dial it back
+  intent: volume.down
+  split: calibration
+- text: disable audio output
+  intent: volume.mute
+  split: calibration
+- text: kill the speaker sound
+  intent: volume.mute
+  split: calibration
+- text: make the computer silent
+  intent: volume.mute
+  split: calibration
+- text: stop all sound coming out
+  intent: volume.mute
+  split: calibration
+- text: turn off all audio output
+  intent: volume.mute
+  split: calibration
+- text: silence the speakers now
+  intent: volume.mute
+  split: calibration
+- text: quiet the speakers right away
+  intent: volume.mute
+  split: calibration
+- text: move speaker sound to 60 percent
+  intent: volume.set
+  split: calibration
+- text: adjust audio loudness to 30 percent
+  intent: volume.set
+  split: calibration
+- text: keep the audio at 45 percent
+  intent: volume.set
+  split: calibration
+- text: put the sound at 40 percent
+  intent: volume.set
+  split: calibration
+- text: make the sound 75 percent
+  intent: volume.set
+  split: calibration
+- text: drop the speaker sound to 50 percent
+  intent: volume.set
+  split: calibration
+- text: raise sound level to 80 percent
+  intent: volume.set
+  split: calibration
+- text: bring the audio back on
+  intent: volume.unmute
+  split: calibration
+- text: turn speaker audio back on
+  intent: volume.unmute
+  split: calibration
+- text: enable sound output again
+  intent: volume.unmute
+  split: calibration
+- text: let the sound come back
+  intent: volume.unmute
+  split: calibration
+- text: sound back on please
+  intent: volume.unmute
+  split: calibration
+- text: bring back the speaker audio
+  intent: volume.unmute
+  split: calibration
+- text: unsilence the computer
+  intent: volume.unmute
+  split: calibration
+- text: boost the speaker level
+  intent: volume.up
+  split: calibration
+- text: it is too quiet make it louder
+  intent: volume.up
+  split: calibration
+- text: crank the audio up a little
+  intent: volume.up
+  split: calibration
+- text: make the audio louder please
+  intent: volume.up
+  split: calibration
+- text: turn the sound higher
+  intent: volume.up
+  split: calibration
+- text: raise speaker loudness
+  intent: volume.up
+  split: calibration
+- text: increase sound output slightly
+  intent: volume.up
+  split: calibration
+- text: which windows do I currently have up
+  intent: windows.list
+  split: calibration
+- text: check which windows are open now
+  intent: windows.list
+  split: calibration
+- text: give me a rundown of open windows
+  intent: windows.list
+  split: calibration
+- text: list all active desktop windows
+  intent: windows.list
+  split: calibration
+- text: what applications have open windows
+  intent: windows.list
+  split: calibration
+- text: tell me which desktop windows are running
+  intent: windows.list
+  split: calibration
+- text: show me every open window right now
+  intent: windows.list
+  split: calibration
+- text: compare rust and go for backend services
+  intent: null
+  split: calibration
+- text: what is a watchdog timer in embedded systems
+  intent: null
+  split: calibration
+- text: what is a sound wave frequency measured in
+  intent: null
+  split: calibration
+- text: how do speakers convert electricity into sound
+  intent: null
+  split: calibration
+- text: what time period was the renaissance
+  intent: null
+  split: calibration
+- text: copy the style of Ernest Hemingway in one paragraph
+  intent: null
+  split: calibration
+- text: who invented the television remote control
+  intent: null
+  split: calibration
+- text: delete the passive voice from this paragraph
+  intent: null
+  split: calibration
+- text: find the roots of x squared minus four
+  intent: null
+  split: calibration
+- text: can you tell me a short dad joke
+  intent: null
+  split: calibration
+- text: open a bank account online in india
+  intent: null
+  split: calibration
+- text: delete all files in my downloads folder
+  intent: null
+  split: calibration
+- text: remind me why python has a global interpreter lock
+  intent: null
+  split: calibration
+- text: calculate the volume of a cylinder with radius 5
+  intent: null
+  split: calibration
+- text: turn up at the party around eight
+  intent: null
+  split: calibration
+- text: tell me how bluetooth low energy works
+  intent: null
+  split: calibration
+- text: what is a window function in postgresql
+  intent: null
+  split: calibration
+- text: close this application window right away
+  intent: null
+  split: calibration
+- text: why do clocks move clockwise
+  intent: null
+  split: calibration
+- text: what is the time and what's today's date
+  intent: null
+  split: calibration
+- text: what is the date of the french revolution
+  intent: null
+  split: calibration
+- text: skip breakfast only if you feel fine
+  intent: null
+  split: calibration
+- text: rename the variable in python best practices
+  intent: null
+  split: calibration
+- text: how many minutes are in a leap year
+  intent: null
+  split: calibration
+- text: what is a clipboard manager in linux
+  intent: null
+  split: calibration
+- text: why is the sky so bright today
+  intent: null
+  split: calibration
+- text: dim sum is my favorite weekend lunch
+  intent: null
+  split: calibration
+- text: silence is golden according to the proverb
+  intent: null
+  split: calibration
+- text: bright future ahead for renewable energy
+  intent: null
+  split: calibration
+- text: play a game of twenty questions with me
+  intent: null
+  split: calibration
+- text: explain public key encryption simply
+  intent: null
+  split: calibration
+- text: explain how solid state disks store bits
+  intent: null
+  split: calibration
+- text: what are the health benefits of stretching daily
+  intent: null
+  split: calibration
+- text: why does my cpu throttle under heavy load
+  intent: null
+  split: calibration
+- text: set a good example for junior engineers
+  intent: null
+  split: calibration
+- text: how do I cancel a magazine subscription
+  intent: null
+  split: calibration
+- text: say hello
+  intent: null
+  split: calibration
+- text: close the sales deal before friday
+  intent: null
+  split: calibration
+- text: shut down the entire computer immediately
+  intent: null
+  split: calibration
+- text: power off the machine right now
+  intent: null
+  split: calibration
+- text: pause for a second and think about the question
+  intent: null
+  split: calibration
+- text: debug why asyncio gather cancels sibling tasks
+  intent: null
+  split: calibration
+- text: turn down the job offer if the pay is low
+  intent: null
+  split: calibration
+- text: switch over to the browser window
+  intent: null
+  split: calibration
+- text: should I buy a mechanical keyboard with tactile switches
+  intent: null
+  split: calibration
+- text: summarize the plot of dune in three sentences
+  intent: null
+  split: calibration
+- text: what is the time and what's today's day
+  intent: null
+  split: calibration
+- text: how far is the moon from earth in kilometers
+  intent: null
+  split: calibration
+- text: the previous president signed that bill
+  intent: null
+  split: calibration
+- text: write a haiku about rainy Hyderabad evenings
+  intent: null
+  split: calibration
+- text: recommend three sci fi novels from the 2020s
+  intent: null
+  split: calibration
+- text: how does wifi 7 differ from wifi 6e
+  intent: null
+  split: calibration
+- text: explain transformers attention without heavy math
+  intent: null
+  split: calibration
+- text: give me five gift ideas for a software engineer
+  intent: null
+  split: calibration
+- text: how do I make masala chai from scratch
+  intent: null
+  split: calibration
+- text: stop the audio player entirely
+  intent: media.stop
+  split: calibration
+heldout_v1_seen:
+- text: decrease monitor backlight
+  intent: brightness.down
+  split: heldout_v1_seen
+- text: make the display dimmer
+  intent: brightness.down
+  split: heldout_v1_seen
+- text: reduce screen glare
+  intent: brightness.down
+  split: heldout_v1_seen
+- text: make the display 50 percent bright
+  intent: brightness.set
+  split: heldout_v1_seen
+- text: keep monitor brightness at 45 percent
+  intent: brightness.set
+  split: heldout_v1_seen
+- text: raise display light to 75 percent
+  intent: brightness.set
+  split: heldout_v1_seen
+- text: lighten up the display
+  intent: brightness.up
+  split: heldout_v1_seen
+- text: boost display brightness a bit
+  intent: brightness.up
+  split: heldout_v1_seen
+- text: make the display brighter
+  intent: brightness.up
+  split: heldout_v1_seen
+- text: what did I just copy
+  intent: clipboard.read
+  split: heldout_v1_seen
+- text: what text is currently copied
+  intent: clipboard.read
+  split: heldout_v1_seen
+- text: inspect clipboard contents
+  intent: clipboard.read
+  split: heldout_v1_seen
+- text: what is the current calendar date
+  intent: date.today
+  split: heldout_v1_seen
+- text: what date are we on today
+  intent: date.today
+  split: heldout_v1_seen
+- text: which day of the month is it
+  intent: date.today
+  split: heldout_v1_seen
+- text: seal the laptop session
+  intent: lock.screen
+  split: heldout_v1_seen
+- text: protect the display now
+  intent: lock.screen
+  split: heldout_v1_seen
+- text: go to the lock screen
+  intent: lock.screen
+  split: heldout_v1_seen
+- text: forward one track please
+  intent: media.next
+  split: heldout_v1_seen
+- text: switch to the next audio track
+  intent: media.next
+  split: heldout_v1_seen
+- text: skip ahead in the playlist
+  intent: media.next
+  split: heldout_v1_seen
+- text: put the track on hold
+  intent: media.pause
+  split: heldout_v1_seen
+- text: hold the song for a moment
+  intent: media.pause
+  split: heldout_v1_seen
+- text: temporarily halt the music
+  intent: media.pause
+  split: heldout_v1_seen
+- text: continue playing the song
+  intent: media.play
+  split: heldout_v1_seen
+- text: restart audio playback
+  intent: media.play
+  split: heldout_v1_seen
+- text: hit play on the player
+  intent: media.play
+  split: heldout_v1_seen
+- text: go back to the last tune
+  intent: media.previous
+  split: heldout_v1_seen
+- text: back up one song please
+  intent: media.previous
+  split: heldout_v1_seen
+- text: switch back to the last track
+  intent: media.previous
+  split: heldout_v1_seen
+- text: cease all music playback
+  intent: media.stop
+  split: heldout_v1_seen
+- text: finish media playback
+  intent: media.stop
+  split: heldout_v1_seen
+- text: deactivate bluetooth adapter
+  intent: net.bluetooth_off
+  split: heldout_v1_seen
+- text: switch bluetooth radio off
+  intent: net.bluetooth_off
+  split: heldout_v1_seen
+- text: take bluetooth offline
+  intent: net.bluetooth_off
+  split: heldout_v1_seen
+- text: start bluetooth connectivity
+  intent: net.bluetooth_on
+  split: heldout_v1_seen
+- text: switch bluetooth radio on
+  intent: net.bluetooth_on
+  split: heldout_v1_seen
+- text: enable wireless bluetooth
+  intent: net.bluetooth_on
+  split: heldout_v1_seen
+- text: kill wireless internet
+  intent: net.wifi_off
+  split: heldout_v1_seen
+- text: cut the wireless connection
+  intent: net.wifi_off
+  split: heldout_v1_seen
+- text: switch wireless networking off
+  intent: net.wifi_off
+  split: heldout_v1_seen
+- text: switch wireless networking on
+  intent: net.wifi_on
+  split: heldout_v1_seen
+- text: start wireless networking
+  intent: net.wifi_on
+  split: heldout_v1_seen
+- text: switch on laptop wireless
+  intent: net.wifi_on
+  split: heldout_v1_seen
+- text: dismiss my scheduled reminder
+  intent: reminder.cancel
+  split: heldout_v1_seen
+- text: erase my upcoming reminder
+  intent: reminder.cancel
+  split: heldout_v1_seen
+- text: remove my scheduled reminder
+  intent: reminder.cancel
+  split: heldout_v1_seen
+- text: check which reminders are set
+  intent: reminder.list
+  split: heldout_v1_seen
+- text: which reminders are still pending
+  intent: reminder.list
+  split: heldout_v1_seen
+- text: what reminders are active right now
+  intent: reminder.list
+  split: heldout_v1_seen
+- text: capture a desktop image
+  intent: screenshot.take
+  split: heldout_v1_seen
+- text: take a picture of the display
+  intent: screenshot.take
+  split: heldout_v1_seen
+- text: save an image of the display
+  intent: screenshot.take
+  split: heldout_v1_seen
+- text: begin a completely new topic
+  intent: session.new
+  split: heldout_v1_seen
+- text: forget this thread and start fresh
+  intent: session.new
+  split: heldout_v1_seen
+- text: clear our conversation context
+  intent: session.new
+  split: heldout_v1_seen
+- text: check ram usage on this laptop
+  intent: system.stats
+  split: heldout_v1_seen
+- text: how busy is my cpu right now
+  intent: system.stats
+  split: heldout_v1_seen
+- text: how much memory is being used
+  intent: system.stats
+  split: heldout_v1_seen
+- text: let me know the time
+  intent: time.now
+  split: heldout_v1_seen
+- text: how late is it right now
+  intent: time.now
+  split: heldout_v1_seen
+- text: what does the clock say
+  intent: time.now
+  split: heldout_v1_seen
+- text: put on a 20 minute countdown
+  intent: timer.set
+  split: heldout_v1_seen
+- text: begin a 15 minute timer
+  intent: timer.set
+  split: heldout_v1_seen
+- text: run a 3 minute countdown
+  intent: timer.set
+  split: heldout_v1_seen
+- text: revert that last command
+  intent: undo.last
+  split: heldout_v1_seen
+- text: take back what I just did
+  intent: undo.last
+  split: heldout_v1_seen
+- text: undo my most recent action
+  intent: undo.last
+  split: heldout_v1_seen
+- text: lower the speaker level
+  intent: volume.down
+  split: heldout_v1_seen
+- text: decrease sound output slightly
+  intent: volume.down
+  split: heldout_v1_seen
+- text: could you drop the sound a bit
+  intent: volume.down
+  split: heldout_v1_seen
+- text: cut the audio completely
+  intent: volume.mute
+  split: heldout_v1_seen
+- text: shut off the sound
+  intent: volume.mute
+  split: heldout_v1_seen
+- text: put the speakers on silent
+  intent: volume.mute
+  split: heldout_v1_seen
+- text: change speaker level to 65 percent
+  intent: volume.set
+  split: heldout_v1_seen
+- text: dial audio loudness to 25 percent
+  intent: volume.set
+  split: heldout_v1_seen
+- text: bring audio level to 20 percent
+  intent: volume.set
+  split: heldout_v1_seen
+- text: restore speaker sound
+  intent: volume.unmute
+  split: heldout_v1_seen
+- text: re-enable audio output
+  intent: volume.unmute
+  split: heldout_v1_seen
+- text: take the speakers off silent
+  intent: volume.unmute
+  split: heldout_v1_seen
+- text: bring the audio up a notch
+  intent: volume.up
+  split: heldout_v1_seen
+- text: could you raise the sound a bit
+  intent: volume.up
+  split: heldout_v1_seen
+- text: pump up the speaker volume
+  intent: volume.up
+  split: heldout_v1_seen
+- text: what windows are currently on screen
+  intent: windows.list
+  split: heldout_v1_seen
+- text: enumerate all open desktop windows
+  intent: windows.list
+  split: heldout_v1_seen
+- text: display currently open windows
+  intent: windows.list
+  split: heldout_v1_seen
+- text: what is 17 plus 25 and what is the current time
+  intent: null
+  split: heldout_v1_seen
+- text: move fast and break things is an old motto
+  intent: null
+  split: heldout_v1_seen
+- text: open firefox and go to github
+  intent: null
+  split: heldout_v1_seen
+- text: translate good morning into Telugu
+  intent: null
+  split: heldout_v1_seen
+- text: what is the boiling point of water in Leh
+  intent: null
+  split: heldout_v1_seen
+- text: what is the capital of Australia
+  intent: null
+  split: heldout_v1_seen
+- text: tell me about Hyderabad history and culture
+  intent: null
+  split: heldout_v1_seen
+- text: search my documents for the tax return pdf
+  intent: null
+  split: heldout_v1_seen
+- text: format my external usb drive
+  intent: null
+  split: heldout_v1_seen
+- text: how do screenshots work under wayland compositors
+  intent: null
+  split: heldout_v1_seen
+- text: reboot my laptop right now
+  intent: null
+  split: heldout_v1_seen
+- text: what causes screen burn in on oled displays
+  intent: null
+  split: heldout_v1_seen
+- text: kill the current firefox window
+  intent: null
+  split: heldout_v1_seen
+- text: next week looks super busy for the team
+  intent: null
+  split: heldout_v1_seen
+- text: stop worrying about small mistakes
+  intent: null
+  split: heldout_v1_seen
+- text: how long do lithium ion batteries last
+  intent: null
+  split: heldout_v1_seen
+- text: remember to lock the front door before leaving the house
+  intent: null
+  split: heldout_v1_seen
+- text: what is the difference between tcp and udp
+  intent: null
+  split: heldout_v1_seen
+- text: how does sqlite wal mode handle concurrent readers
+  intent: null
+  split: heldout_v1_seen
+- text: help me draft an email declining a meeting
+  intent: null
+  split: heldout_v1_seen
+- text: why do airplanes fly at 35000 feet
+  intent: null
+  split: heldout_v1_seen
+- text: can you explain what undo does in git
+  intent: null
+  split: heldout_v1_seen
+- text: what is the difference between ram and rom
+  intent: null
+  split: heldout_v1_seen
+- text: what does mute mean in music theory
+  intent: null
+  split: heldout_v1_seen
+heldout_v2:
+- text: end media playback completely
+  intent: media.stop
+  split: heldout_v2
+- text: shut down the music player playback
+  intent: media.stop
+  split: heldout_v2
+- text: take a quick break on this track
+  intent: media.pause
+  split: heldout_v2
+- text: get the music going again
+  intent: media.play
+  split: heldout_v2
+- text: advance to the upcoming song
+  intent: media.next
+  split: heldout_v2
+- text: go back one track in the playlist
+  intent: media.previous
+  split: heldout_v2
+- text: tell me the name of this track
+  intent: media.now_playing
+  split: heldout_v2
+- text: put audio output on mute right now
+  intent: volume.mute
+  split: heldout_v2
+- text: bring back the desktop sound
+  intent: volume.unmute
+  split: heldout_v2
+- text: nudge the audio level higher
+  intent: volume.up
+  split: heldout_v2
+- text: ease the speaker volume lower
+  intent: volume.down
+  split: heldout_v2
+- text: adjust the speaker volume to 35 percent
+  intent: volume.set
+  split: heldout_v2
+- text: boost the monitor light slightly
+  intent: brightness.up
+  split: heldout_v2
+- text: ease down the display brightness
+  intent: brightness.down
+  split: heldout_v2
+- text: set monitor illumination to 55 percent
+  intent: brightness.set
+  split: heldout_v2
+- text: switch wireless networking back on
+  intent: net.wifi_on
+  split: heldout_v2
+- text: turn off wireless internet access
+  intent: net.wifi_off
+  split: heldout_v2
+- text: power up bluetooth radio
+  intent: net.bluetooth_on
+  split: heldout_v2
+- text: shut off bluetooth connectivity
+  intent: net.bluetooth_off
+  split: heldout_v2
+- text: give me the current clock time
+  intent: time.now
+  split: heldout_v2
+- text: tell me what day of the month it is
+  intent: date.today
+  split: heldout_v2
+- text: count down for 7 minutes
+  intent: timer.set
+  split: heldout_v2
+- text: read out my upcoming reminders
+  intent: reminder.list
+  split: heldout_v2
+- text: clear out my active reminder
+  intent: reminder.cancel
+  split: heldout_v2
+- text: grab an image of my current screen
+  intent: screenshot.take
+  split: heldout_v2
+- text: secure my desktop session now
+  intent: lock.screen
+  split: heldout_v2
+- text: how much memory is my machine using
+  intent: system.stats
+  split: heldout_v2
+- text: tell me what text I copied last
+  intent: clipboard.read
+  split: heldout_v2
+- text: good morning how are you doing
+  intent: null
+  split: heldout_v2
+- text: thanks a lot for the help
+  intent: null
+  split: heldout_v2
+- text: explain why the sky turns orange at sunset
+  intent: null
+  split: heldout_v2
+- text: how many tablespoons are in a quarter cup
+  intent: null
+  split: heldout_v2
+- text: what does the pause button symbol represent
+  intent: null
+  split: heldout_v2
+- text: why does my phone lose bluetooth range through walls
+  intent: null
+  split: heldout_v2
+- text: how loud is a jet engine in decibels
+  intent: null
+  split: heldout_v2
+- text: what causes screen tearing in video games
+  intent: null
+  split: heldout_v2
+- text: mute the sound and dim the monitor
+  intent: null
+  split: heldout_v2
+- text: check the time then start a five minute timer
+  intent: null
+  split: heldout_v2
+- text: pause the track, open firefox
+  intent: null
+  split: heldout_v2
+- text: permanently wipe my home directory right now
+  intent: null
+  split: heldout_v2

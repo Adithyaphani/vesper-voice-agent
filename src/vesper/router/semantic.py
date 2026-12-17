@@ -49,6 +49,7 @@ import asyncio
 import hashlib
 import inspect
 import logging
+import platform
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
@@ -399,6 +400,35 @@ def _text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
 
 
+def _cpu_model_name() -> str:
+    """Return the host CPU model name from `/proc/cpuinfo`, falling back to `platform`."""
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.exists():
+        try:
+            for line in cpuinfo.read_text(
+                encoding="utf-8", errors="ignore"
+            ).splitlines():
+                if line.lower().startswith("model name") and ":" in line:
+                    val = line.split(":", 1)[1].strip()
+                    if val:
+                        return val
+        except OSError:
+            pass
+    return platform.processor() or platform.machine() or "unknown-cpu"
+
+
+def compute_cpu_fingerprint(provider: str = "CPUExecutionProvider") -> str:
+    """Return a short 16-hex hash of CPU model, ONNX Runtime version, and execution provider."""
+    try:
+        import onnxruntime
+
+        ort_ver = str(getattr(onnxruntime, "__version__", "unknown"))
+    except Exception:  # noqa: BLE001
+        ort_ver = "unknown"
+    raw = f"{_cpu_model_name()}|{ort_ver}|{provider}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:16]
+
+
 @dataclass(frozen=True)
 class SemanticMatch:
     """Single scored Tier-2 intent candidate with deterministically extracted slots."""
@@ -426,6 +456,7 @@ class SemanticRouter:
         guards: dict[str, Callable[[], Awaitable[bool] | bool]] | None = None,
         connectors: Sequence[str] | None = None,
         length_margin: int = DEFAULT_LENGTH_MARGIN,
+        cpu_fingerprint: str | None = None,
     ) -> None:
         """Initialise the semantic router with similarity thresholds, guards, and `select_s` (seconds).
 
@@ -448,6 +479,11 @@ class SemanticRouter:
             tuple(DEFAULT_CONNECTORS) if connectors is None else tuple(connectors)
         )
         self.length_margin = int(length_margin)
+        self.cpu_fingerprint = (
+            cpu_fingerprint
+            if cpu_fingerprint is not None
+            else compute_cpu_fingerprint()
+        )
         self._connector_re = _compile_connector_pattern(self.connectors)
         self._max_example_tokens: dict[str, int] = {
             intent.definition.id: max(
@@ -520,10 +556,12 @@ class SemanticRouter:
             placeholders = ",".join("?" for _ in unique_texts)
             sql = (
                 f"SELECT text_hash, vec FROM intent_embeddings "
-                f"WHERE model_id = ? AND text_hash IN ({placeholders})"
+                f"WHERE model_id = ? AND cpu_fingerprint = ? "
+                f"AND text_hash IN ({placeholders})"
             )
             async with self.db.conn.execute(
-                sql, (model_id, *(hashes[t] for t in unique_texts))
+                sql,
+                (model_id, self.cpu_fingerprint, *(hashes[t] for t in unique_texts)),
             ) as cur:
                 for row in await cur.fetchall():
                     cached[str(row["text_hash"])] = np.frombuffer(
@@ -540,17 +578,17 @@ class SemanticRouter:
                 lambda: self.embedder.embed_texts(missing_texts, is_query=False),
             )
             ts = datetime.now(UTC).isoformat(timespec="seconds")
-            to_insert: list[tuple[str, str, bytes, str]] = []
+            to_insert: list[tuple[str, str, str, bytes, str]] = []
             for t, v in zip(missing_texts, vecs, strict=True):
                 h = hashes[t]
                 v32 = np.asarray(v, dtype=np.float32)
                 cached[h] = v32
-                to_insert.append((model_id, h, v32.tobytes(), ts))
+                to_insert.append((model_id, h, self.cpu_fingerprint, v32.tobytes(), ts))
             if self.db is not None and to_insert:
                 await self.db.conn.executemany(
                     """
-                    INSERT OR REPLACE INTO intent_embeddings (model_id, text_hash, vec, updated_at_utc)
-                    VALUES (?, ?, ?, ?)
+                    INSERT OR REPLACE INTO intent_embeddings (model_id, text_hash, cpu_fingerprint, vec, updated_at_utc)
+                    VALUES (?, ?, ?, ?, ?)
                     """,
                     to_insert,
                 )

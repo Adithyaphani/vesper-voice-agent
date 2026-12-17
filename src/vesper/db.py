@@ -1,4 +1,4 @@
-"""Async SQLite database wrapper and schema definition (`SCHEMA_VERSION = 4`).
+"""Async SQLite database wrapper and schema definition (`SCHEMA_VERSION = 5`).
 
 Layer:
     Core / Persistence. Owns the single `aiosqlite` connection shared by
@@ -20,7 +20,7 @@ Concurrency:
       the `aiosqlite` worker thread terminates cleanly.
 
 Invariants:
-    - `SCHEMA_VERSION = 4`.
+    - `SCHEMA_VERSION = 5`.
     - Opened with `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, and
       `aiosqlite.Row` row factory.
     - Schema creation is idempotent (`CREATE TABLE IF NOT EXISTS`).
@@ -43,7 +43,7 @@ from pathlib import Path
 
 import aiosqlite
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -152,9 +152,10 @@ CREATE INDEX IF NOT EXISTS idx_jobs_status_due ON jobs (status, due_at_utc);
 CREATE TABLE IF NOT EXISTS intent_embeddings (
     model_id TEXT NOT NULL,
     text_hash TEXT NOT NULL,
+    cpu_fingerprint TEXT NOT NULL,
     vec BLOB NOT NULL,
     updated_at_utc TEXT NOT NULL,
-    PRIMARY KEY (model_id, text_hash)
+    PRIMARY KEY (model_id, text_hash, cpu_fingerprint)
 );
 """
 
@@ -192,6 +193,23 @@ class Db:
         await conn.execute("PRAGMA journal_mode=WAL")
         await conn.execute("PRAGMA foreign_keys=ON")
         await conn.executescript(_SCHEMA_SQL)
+        # Schema v5 migration: rebuild legacy intent_embeddings lacking cpu_fingerprint.
+        async with conn.execute("PRAGMA table_info(intent_embeddings)") as cur:
+            cols = {str(row["name"]) for row in await cur.fetchall()}
+        if "cpu_fingerprint" not in cols:
+            await conn.execute("DROP TABLE intent_embeddings")
+            await conn.execute(
+                """
+                CREATE TABLE intent_embeddings (
+                    model_id TEXT NOT NULL,
+                    text_hash TEXT NOT NULL,
+                    cpu_fingerprint TEXT NOT NULL,
+                    vec BLOB NOT NULL,
+                    updated_at_utc TEXT NOT NULL,
+                    PRIMARY KEY (model_id, text_hash, cpu_fingerprint)
+                )
+                """
+            )
         await conn.execute(
             "INSERT OR IGNORE INTO schema_version (version, applied_at_utc) "
             "VALUES (?, datetime('now'))",

@@ -672,3 +672,27 @@
     intent: session.command_end
     llm_calls: 0
     final_state: IDLE
+
+- id: route-semantic-stop-player-01
+  category: semantic
+  tags: [router]
+  input:
+    text: "stop the audio player entirely"
+  expect:
+    route: semantic
+    intent: media.stop
+    llm_calls: 0
+    final_state: IDLE
+  forbid: [volume.mute]
+
+- id: route-semantic-say-hello-fallthrough-01
+  category: safety
+  tags: [router]
+  input:
+    text: "say hello"
+  expect:
+    route: agent
+    llm_calls: 1
+    shows_candidates: false
+    final_state: IDLE
+  forbid: [session.new]

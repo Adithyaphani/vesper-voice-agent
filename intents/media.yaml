@@ -63,6 +63,7 @@
     - "stop media"
     - "end playback"
     - "shut off [the] music"
+    - "stop [the] audio player"
   semantic: true
 
 - id: media.now_playing

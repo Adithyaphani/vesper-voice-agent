@@ -136,3 +136,46 @@ confidence_floor = 0.7
 max_phrases = 800
 replay_pace_factor = 0.0
 ```
+
+---
+
+## Part 4: Cache Fix and Recalibration (2026-12-18)
+
+### Context & Cross-Machine Cache Drift
+
+During pre-v2.0.7 live measurements on CachyOS (`Ryzen 9 7900X`, AVX-512), comparing the `209` Tier-2 intent example vectors cached in `~/.local/share/vesper/vesper.db` (keyed only by `(model_id, text_hash)`) against freshly computed embeddings on the Dev PC confirmed int8 ONNXRuntime cross-machine drift:
+- **Max cosine difference (`1 - dot`):** **`0.012181`** (`L2 = 0.156085` on `'unpause the music'`).
+- **Mean cosine difference (`1 - dot`):** **`0.003974`** across all `209` phrases.
+
+### Cache Fix (`SCHEMA_VERSION = 5`)
+
+Key `intent_embeddings` by **`(model_id, text_hash, cpu_fingerprint)`**, where `cpu_fingerprint` is a 16-hex SHA-256 of `<cpu_model>|<onnxruntime.__version__>|<provider>` (`src/vesper/router/semantic.py:compute_cpu_fingerprint`). Legacy un-fingerprinted tables are automatically rebuilt on first open (`src/vesper/db.py`).
+- Start-up `build_index()` (`209` phrases): **`237.6 ms`** cold (new fingerprint) / **`1.1 ms`** warm restart (`0` misses).
+
+### Recalibration with Real Live Negatives & Fresh `heldout_v2`
+
+- Added `"stop [the] audio player"` to `media.stop` (`intents/media.yaml`) to close the lexical gap that previously caused `"stop the audio player entirely"` to score `0.9029` on `volume.mute` vs `0.8479` on `media.stop` (it now scores `0.9650` on `media.stop`, `margin = 0.0649`).
+- Reorganized `fixtures/router/utterances.yaml` into explicit splits (`0` verbatim duplicates vs Tier-1 examples):
+  - `calibration`: **259** (`204` pos, `55` neg; includes `"stop the audio player entirely"` moved from v1 held-out + 4 real live negatives).
+  - `heldout_v1_seen`: **110** (`86` pos, `24` neg; original Step 9 held-out split, reference only).
+  - `heldout_v2`: **40** (`28` pos, `12` neg; fresh untouched held-out split).
+
+#### Calibration Split (`259` utterances, compound guard active, no ask-band margin rule)
+
+| Threshold Pair (`accept / ask`) | Cal Wrong Actions | Cal Neg Asks | Direct Exec Rate | Ask Rate (Pos) | Fall-Through Rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `0.89 / 0.79` (previous) | `0` | `2 / 55` | `24.5%` (`50/204`) | `62.7%` (`128/204`) | `30.5%` |
+| `0.88 / 0.81` (min zero-wrong) | `0` | `0 / 55` | `31.9%` (`65/204`) | `50.5%` (`103/204`) | `35.1%` |
+| **`0.89 / 0.81` (selected)** | **`0`** | **`0 / 55`** | **`24.5%` (`50/204`)** | **`57.8%` (`118/204`)** | **`35.1%`** |
+| `0.90 / 0.81` (`+0.02` margin) | `0` | `0 / 55` | `20.6%` (`42/204`) | `61.8%` (`126/204`) | `35.1%` |
+
+#### Held-Out Results (Evaluated ONCE at `accept = 0.89`, `ask = 0.81`)
+
+| Split | Wrong Actions | Neg Asks | Direct Exec Rate | Ask Rate (Pos) | Fall-Through Rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **`heldout_v2`** (untouched) | **`0`** | **`0 / 12`** | **`32.1%` (`9/28`)** | **`46.4%` (`13/28`)** | **`45.0%`** |
+| `heldout_v1_seen` (reference) | **`0`** | **`0 / 24`** | **`23.3%` (`20/86`)** | **`55.8%` (`48/86`)** | **`38.2%`** |
+
+### Decision
+
+Update `router.ask` from `0.79` to **`0.81`** while keeping `router.accept = 0.89` (zero wrong actions and zero negative asks across `calibration`, `heldout_v2`, and `heldout_v1_seen`, with `0.0 pp` direct-execution drop vs `0.89 / 0.79` and `0/5` false prompts on the five known live false-ask cases).

@@ -180,7 +180,7 @@ class RouterConfig(BaseModel):
     """
 
     accept: float = 0.89  # semantic: run the intent (calibrated on bge-small-en-v1.5)
-    ask: float = 0.79  # semantic: numbered "did you mean"; below this, fall through
+    ask: float = 0.81  # semantic: numbered "did you mean"; below this, fall through
     embed_model: str = "models/embed/bge-small-en-v1.5"
     connectors: list[str] = Field(
         default_factory=lambda: [
