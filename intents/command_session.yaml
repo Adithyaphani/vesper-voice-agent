@@ -18,4 +18,10 @@
     - "stop listening"
     - "exit command mode"
     - "end command mode"
+    - "exit"
+    - "quit"
+    - "done"
+    - "finish"
+    - "i'm done"
+    - "that's it"
   semantic: false

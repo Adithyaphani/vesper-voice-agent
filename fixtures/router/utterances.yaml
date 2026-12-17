@@ -402,3 +402,8 @@ negatives:
   - "delete all files in my downloads folder"
   - "format my external usb drive"
   - "power off the machine right now"
+  # Real live-use negatives collected from pre-v2.0.7 measurements (trace.jsonl)
+  - "say hello"
+  - "what is 17 plus 25 and what is the current time"
+  - "what is the time and what's today's day"
+  - "what is the time and what's today's date"

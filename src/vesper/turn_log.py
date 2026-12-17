@@ -177,7 +177,7 @@ def build_turn_record(
 
     tier2 = meta.get("tier2")
     if isinstance(tier2, dict):
-        record["tier2"] = {
+        t2_entry: dict[str, Any] = {
             "best_intent": tier2.get("best_intent"),
             "best_score": tier2.get("best_score"),
             "second_intent": tier2.get("second_intent"),
@@ -186,6 +186,9 @@ def build_turn_record(
             "action": tier2.get("action"),
             "selected": tier2.get("selected"),
         }
+        if tier2.get("guard") is not None:
+            t2_entry["guard"] = tier2.get("guard")
+        record["tier2"] = t2_entry
 
     if tier == 3:
         agent_start = marks.get("agent_start")

@@ -621,3 +621,54 @@
     tool_calls: [{name: search_files}, {name: timer_set}]
     final_state: IDLE
   forbid: [timer.set]
+
+# Pre-v2.0.7 compound-guard and command-session exit cases
+- id: route-compound-time-date-fall-through-01
+  category: routing
+  tags: [router]
+  input:
+    text: "what is the time and what's today's day"
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [time.now, date.today]
+
+- id: route-compound-pause-open-fall-through-01
+  category: routing
+  tags: [router]
+  input:
+    text: "pause and open firefox"
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [media.pause, app.open]
+
+- id: route-slot-and-not-compound-01
+  category: files
+  tags: [router]
+  input:
+    text: "find salt and pepper"
+  context:
+    files:
+      "salt and pepper.txt": "recipe"
+  expect:
+    route: exact
+    intent: files.search
+    llm_calls: 0
+    answer_contains: ["Found 1"]
+    final_state: IDLE
+
+- id: session-command-exit-01
+  category: session
+  tags: [router]
+  input:
+    text: "Exit."
+  context:
+    in_command_session: true
+  expect:
+    route: exact
+    intent: session.command_end
+    llm_calls: 0
+    final_state: IDLE

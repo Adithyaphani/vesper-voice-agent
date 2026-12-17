@@ -5,6 +5,7 @@ import contextlib
 from collections.abc import AsyncIterator
 
 import numpy as np
+import pytest
 
 from vesper.audio.cue import generate_tick_wav
 from vesper.audio.hub import FrameHub
@@ -322,3 +323,107 @@ async def test_flagged_conversation_mode_off_by_default_and_works_when_enabled(
     assert stt2.calls >= 1
     assert state2.get() == State.IDLE.value
     assert sess2.rest_state() is State.IDLE
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    [
+        "Exit.",
+        "QUIT!",
+        "Done.",
+        "Finish.",
+        "I'm Done.",
+        "That's It!",
+        "That's All.",
+        "Stop Listening.",
+        "Exit Command Mode.",
+    ],
+)
+async def test_command_exit_phrases_end_active_session_only(tmp_path, phrase: str):
+    """Every exit phrase with punctuation/mixed case ends an active command session without reaching the agent."""
+    _cfg, bus, state, _hub, _wq, backend, _stt, _tick, _sup, sess = _make_harness(
+        tmp_path,
+        [SttResult(phrase, "final", source="cloud")],
+    )
+    events: list[Event] = []
+    q, _ = bus.subscribe()
+
+    sess.start_command_session()
+    assert sess._cmd_task is not None
+    await asyncio.wait_for(sess._cmd_task, timeout=2.0)
+
+    while not q.empty():
+        events.append(q.get_nowait())
+
+    assert backend.seen == []
+    assert state.get() == State.IDLE.value
+    assert not sess.in_command_session
+    assert any(
+        e.type is EventType.ANSWER and "Ending command mode" in e.data.get("text", "")
+        for e in events
+    )
+
+
+@pytest.mark.parametrize(
+    "phrase",
+    ["Exit.", "Quit.", "Done.", "Finish.", "I'm done.", "That's it."],
+)
+async def test_command_exit_phrases_do_not_fire_outside_session(phrase: str):
+    """Outside a command session, exit phrases must NOT match session.command_end in Tier 1."""
+    from vesper.handlers.ctx import Turn
+    from vesper.handlers.registry import Registry
+    from vesper.handlers.session import register_session_handlers
+    from vesper.prompts import Prompts
+    from vesper.router.intents import load_intents
+    from vesper.router.slots import default_slot_registry
+    from vesper.router.tier1 import Tier1Router
+    from vesper.session_ids import SessionIds
+
+    bus = EventBus()
+    sm = StateMachine(bus)
+    prompts = Prompts(bus, sm)
+    reg = Registry()
+    register_session_handlers(
+        reg,
+        SessionIds(),
+        on_command_start=lambda: True,
+        on_command_end=lambda: None,
+    )
+    sreg = default_slot_registry()
+    intents = load_intents(
+        None,
+        reg,
+        sreg,
+        skip_files=frozenset(
+            {
+                "apps.yaml",
+                "files.yaml",
+                "info.yaml",
+                "media.yaml",
+                "net.yaml",
+                "power.yaml",
+                "reminders.yaml",
+                "screen.yaml",
+                "system.yaml",
+                "volume.yaml",
+                "web.yaml",
+                "windows.yaml",
+            }
+        ),
+    )
+
+    in_session = {"active": False}
+    router = Tier1Router(
+        intents,
+        sreg,
+        prompts,
+        bus,
+        guards={"in_command_session": lambda: in_session["active"]},
+    )
+
+    dec_outside = await router.route(Turn(id="out", utterance=phrase))
+    assert dec_outside.tier == 0 and dec_outside.intent is None
+
+    in_session["active"] = True
+    dec_inside = await router.route(Turn(id="in", utterance=phrase))
+    assert dec_inside.tier == 1 and dec_inside.intent == "session.command_end"

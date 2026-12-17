@@ -50,7 +50,7 @@ import hashlib
 import inspect
 import logging
 import re
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -75,6 +75,52 @@ log = logging.getLogger(__name__)
 TIER2_ALLOWED_RISKS = frozenset({"safe", "reversible"})
 TIER2_TYPED_SLOTS = frozenset({"number", "percent", "duration", "ordinal", "enum"})
 MIN_SCORE_MARGIN = 0.05
+DEFAULT_CONNECTORS: tuple[str, ...] = (
+    "and",
+    "then",
+    "also",
+    "and then",
+    "after that",
+    "afterwards",
+    "plus",
+)
+DEFAULT_LENGTH_MARGIN = 3
+
+_LEADING_CLAUSE_PREFIX_RE = re.compile(
+    r"^(?:(?:hey|ok|okay)\s+vesper(?:\s*,)?\s+)?"
+    r"(?:(?:please|can you|could you|would you|will you)(?:\s*,)?\s+)*",
+    re.IGNORECASE,
+)
+_TRAILING_PLEASE_RE = re.compile(r"(?:,?\s+please)+\s*[.!?]*$", re.IGNORECASE)
+_NUMERIC_COMMA_RE = re.compile(r"(?<=\d),(?=\d)")
+
+
+def _has_clause_comma(raw: str) -> bool:
+    """Return True if `raw` contains a comma separating two non-empty word clauses."""
+    stripped = _LEADING_CLAUSE_PREFIX_RE.sub("", raw.strip())
+    stripped = _TRAILING_PLEASE_RE.sub("", stripped).strip()
+    stripped = _NUMERIC_COMMA_RE.sub("", stripped)
+    if "," not in stripped:
+        return False
+    parts = [p for p in stripped.split(",") if re.search(r"[A-Za-z0-9]", p)]
+    return len(parts) >= 2
+
+
+def _compile_connector_pattern(connectors: Sequence[str]) -> re.Pattern[str] | None:
+    """Compile a whole-word/phrase regex matching any normalized connector."""
+    alts: list[str] = []
+    for raw_conn in connectors:
+        norm_conn = normalize(raw_conn)
+        if not norm_conn:
+            continue
+        parts = [re.escape(tok) for tok in norm_conn.split()]
+        alts.append(r"\s+".join(parts))
+    if not alts:
+        return None
+    # Longest first so multi-word phrases like "and then" match cleanly.
+    alts.sort(key=len, reverse=True)
+    return re.compile(r"\b(?:" + "|".join(alts) + r")\b")
+
 
 _PERCENT_EXTRACT_RE = re.compile(r"\b(\d+(?:\.\d+)?)\s*(?:%|percent)\b", re.IGNORECASE)
 _TO_NUMBER_RE = re.compile(r"\b(?:to|at)\s+(\d+(?:\.\d+)?)\b", re.IGNORECASE)
@@ -378,11 +424,15 @@ class SemanticRouter:
         min_margin: float = MIN_SCORE_MARGIN,
         select_s: float = 15.0,
         guards: dict[str, Callable[[], Awaitable[bool] | bool]] | None = None,
+        connectors: Sequence[str] | None = None,
+        length_margin: int = DEFAULT_LENGTH_MARGIN,
     ) -> None:
-        """Initialise the semantic router with similarity thresholds and `select_s` (seconds).
+        """Initialise the semantic router with similarity thresholds, guards, and `select_s` (seconds).
 
         In production, `accept` and `ask` come from `router.accept` (`0.89`)
-        and `router.ask` (`0.79`), and `select_s` from `prompts.select_s`.
+        and `router.ask` (`0.79`), `connectors` and `length_margin` from
+        `router.connectors` and `router.length_margin`, and `select_s` from
+        `prompts.select_s`.
         """
         self._eligible = [it for it in intents if is_tier2_eligible(it)]
         self.embedder = embedder
@@ -394,11 +444,42 @@ class SemanticRouter:
         self.min_margin = min_margin
         self.select_s = select_s
         self.guards = dict(guards or {})
+        self.connectors: tuple[str, ...] = (
+            tuple(DEFAULT_CONNECTORS) if connectors is None else tuple(connectors)
+        )
+        self.length_margin = int(length_margin)
+        self._connector_re = _compile_connector_pattern(self.connectors)
+        self._max_example_tokens: dict[str, int] = {
+            intent.definition.id: max(
+                (
+                    len(normalize(phrase).split())
+                    for ex in intent.definition.examples
+                    for phrase in _expand_template_for_embedding(ex, intent.slots)
+                ),
+                default=0,
+            )
+            for intent in self._eligible
+        }
 
         self._ready = False
         self._matrix: np.ndarray | None = None
         self._row_intents: list[int] = []  # maps matrix row -> index in self._eligible
         self._embedded_misses = 0
+
+    def check_compound_guard(
+        self, utterance: str, candidate: CompiledIntent
+    ) -> str | None:
+        """Return `'connector'`, `'length'`, or `None` for the Tier-2 compound-utterance guard."""
+        norm = normalize(utterance)
+        if _has_clause_comma(utterance) or (
+            self._connector_re is not None
+            and self._connector_re.search(norm) is not None
+        ):
+            return "connector"
+        max_toks = self._max_example_tokens.get(candidate.definition.id, 0)
+        if len(norm.split()) > max_toks + self.length_margin:
+            return "length"
+        return None
 
     @property
     def ready(self) -> bool:
@@ -562,9 +643,14 @@ class SemanticRouter:
         second_score = second.score if second is not None else -1.0
         margin = top.score - second_score
 
-        def _record_tier2(action: str, selected: str | None = None) -> None:
+        def _record_tier2(
+            action: str,
+            selected: str | None = None,
+            *,
+            guard: str | None = None,
+        ) -> None:
             if turn.trace is not None:
-                turn.trace.meta["tier2"] = {
+                entry: dict[str, Any] = {
                     "best_intent": top.intent.definition.id,
                     "best_score": round(top.score, 4),
                     "second_intent": second.intent.definition.id if second else None,
@@ -575,6 +661,17 @@ class SemanticRouter:
                     "action": action,
                     "selected": selected,
                 }
+                if guard is not None:
+                    entry["guard"] = guard
+                turn.trace.meta["tier2"] = entry
+
+        if top.score >= self.ask or (
+            top.score >= self.accept and margin >= self.min_margin
+        ):
+            guard_reason = self.check_compound_guard(turn.utterance, top.intent)
+            if guard_reason is not None:
+                _record_tier2("guard_fallthrough", None, guard=guard_reason)
+                return RouteDecision.agent()
 
         if top.score >= self.accept and margin >= self.min_margin:
             _record_tier2("accept", top.intent.definition.id)

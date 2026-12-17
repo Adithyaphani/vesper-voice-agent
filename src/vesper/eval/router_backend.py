@@ -499,6 +499,8 @@ class RouterEvalBackend:
                         accept=eval_cfg.router.accept,
                         ask=eval_cfg.router.ask,
                         guards=guards,
+                        connectors=eval_cfg.router.connectors,
+                        length_margin=eval_cfg.router.length_margin,
                     )
                     await semantic_router.build_index()
 

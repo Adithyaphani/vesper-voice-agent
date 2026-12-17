@@ -64,6 +64,14 @@ COMMAND_EXIT_PHRASES = frozenset(
         "exit command mode",
         "end command mode",
         "leave command mode",
+        "exit",
+        "quit",
+        "done",
+        "finish",
+        "i'm done",
+        "im done",
+        "that's it",
+        "thats it",
     }
 )
 

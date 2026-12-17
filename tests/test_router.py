@@ -413,3 +413,86 @@ async def test_router_fallthrough_overhead_under_5ms_p95():
     samples_ms.sort()
     p95 = samples_ms[math.ceil(0.95 * len(samples_ms)) - 1]
     assert p95 < 5.0, f"Router fall-through p95 was {p95:.2f} ms (budget < 5 ms)"
+
+
+async def test_tier1_full_utterance_match_and_slot_connector(tmp_path):
+    """Tier 1 requires a full-utterance match (never ignores a leftover tail) while allowing 'and' inside slots."""
+    from vesper.backends.fake import FakeWindowManager
+    from vesper.backends.select import select_backend
+    from vesper.files.workingset import WorkingSet
+    from vesper.handlers.files import register_file_handlers, register_undo_handler
+    from vesper.handlers.system import register_system_handlers
+    from vesper.index.apps import AppIndex
+    from vesper.index.bookmarks import BookmarkIndex
+    from vesper.index.files import FileIndex
+    from vesper.index.music import MusicIndex
+    from vesper.index.recents import RecentIndex
+    from vesper.index.store import EntityStore
+
+    db = Db(tmp_path / "vesper.db")
+    try:
+        await db.open()
+        cfg = Config(state_dir=tmp_path, data_dir=tmp_path)
+        bus = EventBus()
+        sm = StateMachine(bus)
+        prompts = Prompts(bus, sm)
+        sessions = SessionIds()
+        ws = WorkingSet()
+        apps_dir = tmp_path / "apps"
+        apps_dir.mkdir()
+        (apps_dir / "firefox.desktop").write_text(
+            "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n",
+            encoding="utf-8",
+        )
+        store = EntityStore(
+            apps=AppIndex(app_dirs=[apps_dir], desktop_override="KDE"),
+            files=FileIndex(db, roots=[], deny_paths=[], deny_names=[]),
+            music=MusicIndex(
+                music_dirs=[],
+                video_dirs=[],
+                allowed_roots=[],
+                deny_paths=[],
+                deny_names=[],
+            ),
+            bookmarks=BookmarkIndex(enabled=False),
+            recents=RecentIndex(
+                db, roots=[], deny_paths=[], deny_names=[], xbel_path=tmp_path / "none"
+            ),
+        )
+        await store.refresh_all(full=True)
+        _d, backends = select_backend(env_desktop="KDE", windows=FakeWindowManager([]))
+        reg = Registry()
+        register_time_handlers(reg)
+        register_calc_handlers(reg)
+        register_placeholders(reg, skip_search_files=True, skip_set_reminder=False)
+        register_session_handlers(reg, sessions)
+        register_system_handlers(reg, backends, store, cfg)
+        register_file_handlers(reg, store, ws, cfg, backends)
+        undo = UndoLog(db)
+        disp = Dispatcher(reg, prompts, bus, AuditLog(db), undo)
+        register_undo_handler(reg, disp, undo)
+        slot_reg = default_slot_registry()
+        store.register_slot_resolvers(slot_reg, working_set=ws, cfg=cfg)
+        intents = load_intents(
+            None,
+            reg,
+            slot_reg,
+            skip_files=WINDOW_INTENT_FILES
+            | SCHEDULER_INTENT_FILES
+            | COMMAND_SESSION_INTENT_FILES,
+        )
+        router = Tier1Router(intents, slot_reg, prompts, bus)
+
+        dec1 = await router.route(
+            Turn(id="c1", utterance="what is the time and what is today's day")
+        )
+        assert dec1.tier == 0 and dec1.intent is None
+
+        dec2 = await router.route(Turn(id="c2", utterance="pause and open firefox"))
+        assert dec2.tier == 0 and dec2.intent is None
+
+        dec3 = await router.route(Turn(id="c3", utterance="find salt and pepper"))
+        assert dec3.tier == 1 and dec3.intent == "files.search"
+        assert dec3.args.get("query") == "salt and pepper"
+    finally:
+        await db.close()

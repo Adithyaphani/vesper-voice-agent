@@ -607,6 +607,8 @@ async def main(cfg: Config | None = None) -> None:
                         ask=cfg.router.ask,
                         select_s=cfg.prompts.select_s,
                         guards={"awaiting_ack": _has_awaiting_ack},
+                        connectors=cfg.router.connectors,
+                        length_margin=cfg.router.length_margin,
                     )
                 except Exception as exc:  # noqa: BLE001
                     log.warning("SemanticRouter disabled at startup: %r", exc)

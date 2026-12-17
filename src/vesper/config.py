@@ -172,15 +172,28 @@ class AliasesConfig(BaseModel):
 
 
 class RouterConfig(BaseModel):
-    """Tier-2 semantic router thresholds and embedding model path (`[router]`).
+    """Tier-2 semantic router thresholds, guards, and embedding model path (`[router]`).
 
     `accept` and `ask` are cosine-similarity thresholds calibrated on
-    `Xenova/bge-small-en-v1.5` (ADR 0006).
+    `Xenova/bge-small-en-v1.5` (ADR 0006). `connectors` and `length_margin`
+    configure the Tier-2 compound-utterance guard.
     """
 
     accept: float = 0.89  # semantic: run the intent (calibrated on bge-small-en-v1.5)
     ask: float = 0.79  # semantic: numbered "did you mean"; below this, fall through
     embed_model: str = "models/embed/bge-small-en-v1.5"
+    connectors: list[str] = Field(
+        default_factory=lambda: [
+            "and",
+            "then",
+            "also",
+            "and then",
+            "after that",
+            "afterwards",
+            "plus",
+        ]
+    )
+    length_margin: int = 3
 
 
 class SessionConfig(BaseModel):

@@ -291,3 +291,153 @@ def test_expand_template_avoids_duplicate_percent():
         {"level": SlotSpec(type="percent")},
     )
     assert phrases_plain == ["set volume to 50 percent"]
+
+
+@pytest.mark.parametrize(
+    "utterance",
+    [
+        "pause and mute",
+        "pause then mute",
+        "pause also mute",
+        "pause and then mute",
+        "pause after that mute",
+        "pause afterwards mute",
+        "pause plus mute",
+        "pause, mute",
+    ],
+)
+async def test_compound_guard_blocks_all_connectors_and_clause_comma(utterance: str):
+    from vesper.router.normalize import normalize
+    from vesper.trace import Trace
+
+    intents = _make_intents()
+    bus = EventBus()
+    sm = StateMachine(bus)
+    prompts = Prompts(bus, sm)
+    norm = normalize(utterance)
+    # Give the utterance a perfect 1.0 match to media.pause so Tier 2 would otherwise act.
+    emb = _StubEmbedder(
+        {
+            "pause the music": [1.0, 0.0, 0.0, 0.0],
+            "pause playback": [1.0, 0.0, 0.0, 0.0],
+            "pause": [1.0, 0.0, 0.0, 0.0],
+            "mute the sound": [0.0, 1.0, 0.0, 0.0],
+            "mute volume": [0.0, 1.0, 0.0, 0.0],
+            "silence audio": [0.0, 1.0, 0.0, 0.0],
+            norm: [1.0, 0.0, 0.0, 0.0],
+        }
+    )
+    sr = SemanticRouter(intents, emb, prompts, bus, accept=0.89, ask=0.79)
+    await sr.build_index()
+
+    trace = Trace("t-conn")
+    dec = await sr.route(Turn(id="t-conn", utterance=utterance, trace=trace))
+    assert dec.tier == 0
+    assert trace.meta["tier2"]["action"] == "guard_fallthrough"
+    assert trace.meta["tier2"]["guard"] == "connector"
+    assert trace.meta["tier2"]["best_intent"] == "media.pause"
+
+
+async def test_compound_guard_length_rule_and_non_compound_unaffected():
+    from vesper.router.normalize import normalize
+    from vesper.trace import Trace
+
+    intents = _make_intents()
+    bus = EventBus()
+    sm = StateMachine(bus)
+    prompts = Prompts(bus, sm)
+
+    # media.pause longest example is "pause the music" (3 tokens).
+    # Default length_margin=3 -> max allowed is 6 tokens; 7 tokens falls through.
+    ok_utt = "hold the current song right now"  # 6 tokens
+    too_long_utt = "hold the current song right now quickly"  # 7 tokens
+    # Non-clause commas (wake prefix / polite tail) and substring "and" ("expand") must pass.
+    wake_comma_utt = "Hey Vesper, hold the song, please"
+    substr_utt = "expand playback"
+
+    vecs = {
+        "pause the music": [1.0, 0.0, 0.0, 0.0],
+        "pause playback": [1.0, 0.0, 0.0, 0.0],
+        "pause": [1.0, 0.0, 0.0, 0.0],
+        "mute the sound": [0.0, 1.0, 0.0, 0.0],
+        "mute volume": [0.0, 1.0, 0.0, 0.0],
+        "silence audio": [0.0, 1.0, 0.0, 0.0],
+        normalize(ok_utt): [1.0, 0.0, 0.0, 0.0],
+        normalize(too_long_utt): [1.0, 0.0, 0.0, 0.0],
+        normalize(wake_comma_utt): [1.0, 0.0, 0.0, 0.0],
+        normalize(substr_utt): [1.0, 0.0, 0.0, 0.0],
+    }
+    sr = SemanticRouter(
+        intents, _StubEmbedder(vecs), prompts, bus, accept=0.89, ask=0.79
+    )
+    await sr.build_index()
+
+    # Exact boundary (6 tokens) -> accepted
+    t_ok = Trace("t-ok")
+    dec_ok = await sr.route(Turn(id="t-ok", utterance=ok_utt, trace=t_ok))
+    assert dec_ok.tier == 2 and dec_ok.intent == "media.pause"
+    assert t_ok.meta["tier2"]["action"] == "accept"
+
+    # Over boundary (7 tokens) -> length guard fall-through
+    t_long = Trace("t-long")
+    dec_long = await sr.route(Turn(id="t-long", utterance=too_long_utt, trace=t_long))
+    assert dec_long.tier == 0
+    assert t_long.meta["tier2"]["action"] == "guard_fallthrough"
+    assert t_long.meta["tier2"]["guard"] == "length"
+
+    # Wake/polite comma and substring "and" -> unaffected
+    dec_wc = await sr.route(Turn(id="t-wc", utterance=wake_comma_utt))
+    assert dec_wc.tier == 2 and dec_wc.intent == "media.pause"
+
+    dec_sub = await sr.route(Turn(id="t-sub", utterance=substr_utt))
+    assert dec_sub.tier == 2 and dec_sub.intent == "media.pause"
+
+
+async def test_compound_guard_config_overrides():
+    from vesper.router.normalize import normalize
+    from vesper.trace import Trace
+
+    intents = _make_intents()
+    bus = EventBus()
+    sm = StateMachine(bus)
+    prompts = Prompts(bus, sm)
+
+    utt_or = "pause or mute"
+    utt_and = "pause and mute"
+    utt_long = "hold the current song right now quickly"  # 7 tokens (3 + 4 = 7)
+
+    vecs = {
+        "pause the music": [1.0, 0.0, 0.0, 0.0],
+        "pause playback": [1.0, 0.0, 0.0, 0.0],
+        "pause": [1.0, 0.0, 0.0, 0.0],
+        "mute the sound": [0.0, 1.0, 0.0, 0.0],
+        "mute volume": [0.0, 1.0, 0.0, 0.0],
+        "silence audio": [0.0, 1.0, 0.0, 0.0],
+        normalize(utt_or): [1.0, 0.0, 0.0, 0.0],
+        normalize(utt_and): [1.0, 0.0, 0.0, 0.0],
+        normalize(utt_long): [1.0, 0.0, 0.0, 0.0],
+    }
+    sr = SemanticRouter(
+        intents,
+        _StubEmbedder(vecs),
+        prompts,
+        bus,
+        accept=0.89,
+        ask=0.79,
+        connectors=["or"],
+        length_margin=4,
+    )
+    await sr.build_index()
+
+    t_or = Trace("t-or")
+    dec_or = await sr.route(Turn(id="t-or", utterance=utt_or, trace=t_or))
+    assert dec_or.tier == 0
+    assert t_or.meta["tier2"]["guard"] == "connector"
+
+    # "and" is not in overridden connectors -> allowed
+    dec_and = await sr.route(Turn(id="t-and", utterance=utt_and))
+    assert dec_and.tier == 2 and dec_and.intent == "media.pause"
+
+    # 7 tokens <= 3 + 4 -> allowed
+    dec_len = await sr.route(Turn(id="t-len", utterance=utt_long))
+    assert dec_len.tier == 2 and dec_len.intent == "media.pause"

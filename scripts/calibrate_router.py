@@ -180,13 +180,14 @@ async def load_all_intents(tmp_db: Path):
 
 
 def evaluate_scores(
-    scored_rows: list[tuple[str, str | None, list[tuple[str, float]]]],
+    scored_rows: list[tuple[Any, ...]],
     accept: float,
     ask: float,
     min_margin: float = 0.05,
+    ask_min_margin: float = 0.0,
 ) -> dict[str, Any]:
-    pos_total = sum(1 for _, gold, _ in scored_rows if gold is not None)
-    neg_total = sum(1 for _, gold, _ in scored_rows if gold is None)
+    pos_total = sum(1 for row in scored_rows if row[1] is not None)
+    neg_total = sum(1 for row in scored_rows if row[1] is None)
     direct_correct = 0
     direct_wrong = 0
     ask_pos_hit = 0
@@ -196,8 +197,10 @@ def evaluate_scores(
     confusions: Counter[tuple[str, str]] = Counter()
     wrong_examples: list[tuple[str, str | None, str, float, float]] = []
 
-    for utt, gold, ranked in scored_rows:
-        if not ranked:
+    for row in scored_rows:
+        utt, gold, ranked = row[0], row[1], row[2]
+        guarded = bool(row[3]) if len(row) > 3 else False
+        if not ranked or guarded:
             if gold is None:
                 fallthrough_neg += 1
             else:
@@ -214,7 +217,7 @@ def evaluate_scores(
                 direct_wrong += 1
                 confusions[(gold or "NEGATIVE", top_id)] += 1
                 wrong_examples.append((utt, gold, top_id, top_sc, margin))
-        elif top_sc >= ask:
+        elif top_sc >= ask and margin >= ask_min_margin:
             top3 = [iid for iid, sc in ranked[:3] if sc >= ask]
             if gold is None:
                 ask_neg += 1
@@ -228,6 +231,7 @@ def evaluate_scores(
             else:
                 fallthrough_pos += 1
 
+    total = pos_total + neg_total
     return {
         "pos_total": pos_total,
         "neg_total": neg_total,
@@ -235,9 +239,13 @@ def evaluate_scores(
         "direct_wrong": direct_wrong,
         "direct_recall": direct_correct / pos_total if pos_total else 0.0,
         "ask_pos_hit": ask_pos_hit,
+        "ask_pos_rate": ask_pos_hit / pos_total if pos_total else 0.0,
         "ask_neg": ask_neg,
         "fallthrough_pos": fallthrough_pos,
         "fallthrough_neg": fallthrough_neg,
+        "fallthrough_rate": (
+            (fallthrough_pos + fallthrough_neg) / total if total else 0.0
+        ),
         "confusions": confusions,
         "wrong_examples": wrong_examples,
     }
@@ -273,13 +281,16 @@ async def benchmark_model(
 
     # Score calibration split and measure per-utterance latency
     lat_ms: list[float] = []
-    cal_scored: list[tuple[str, str | None, list[tuple[str, float]]]] = []
+    cal_scored: list[tuple[str, str | None, list[tuple[str, float]], bool]] = []
     for utt, gold in cal:
         t0 = time.perf_counter()
         matches = await router.score(utt)
         lat_ms.append((time.perf_counter() - t0) * 1000.0)
+        guarded = bool(
+            matches and router.check_compound_guard(utt, matches[0].intent) is not None
+        )
         cal_scored.append(
-            (utt, gold, [(m.intent.definition.id, m.score) for m in matches])
+            (utt, gold, [(m.intent.definition.id, m.score) for m in matches], guarded)
         )
 
     lat_ms.sort()
@@ -312,11 +323,14 @@ async def benchmark_model(
     cal_final = evaluate_scores(cal_scored, accept=best_accept, ask=best_ask)
 
     # Evaluate ONCE on untouched 30% held-out split
-    held_scored: list[tuple[str, str | None, list[tuple[str, float]]]] = []
+    held_scored: list[tuple[str, str | None, list[tuple[str, float]], bool]] = []
     for utt, gold in held:
         matches = await router.score(utt)
+        guarded = bool(
+            matches and router.check_compound_guard(utt, matches[0].intent) is not None
+        )
         held_scored.append(
-            (utt, gold, [(m.intent.definition.id, m.score) for m in matches])
+            (utt, gold, [(m.intent.definition.id, m.score) for m in matches], guarded)
         )
     held_final = evaluate_scores(held_scored, accept=best_accept, ask=best_ask)
 
@@ -339,6 +353,81 @@ async def benchmark_model(
     }
 
 
+async def compare_options(
+    model_dir: Path,
+    cal: list[tuple[str, str | None]],
+    held: list[tuple[str, str | None]],
+    intents,
+    bus,
+    prompts,
+    *,
+    higher_ask: float = 0.81,
+) -> None:
+    """Compare recalibration options (a)-(d) on cal split, then report held-out once."""
+    emb = OnnxEmbedder(model_dir, spec=MODEL_SPECS["bge-small-en-v1.5"])
+    router = SemanticRouter(intents, emb, prompts, bus, accept=0.89, ask=0.79)
+    await router.build_index()
+
+    async def _score(split):
+        rows = []
+        for utt, gold in split:
+            matches = await router.score(utt)
+            guarded = bool(
+                matches
+                and router.check_compound_guard(utt, matches[0].intent) is not None
+            )
+            rows.append(
+                (
+                    utt,
+                    gold,
+                    [(m.intent.definition.id, m.score) for m in matches],
+                    guarded,
+                )
+            )
+        return rows
+
+    cal_rows = await _score(cal)
+    held_rows = await _score(held)
+    known_five = [
+        ("932abe15c2c4", "say hello"),
+        ("3b80c993964e", "say hello"),
+        ("a956f8f8f9b3", "say hello"),
+        ("e04e6a6462b0", "what is 17 plus 25 and what is the current time"),
+        ("773a0e928d15", "what is 17 plus 25 and what is the current time"),
+    ]
+    known_rows = await _score([(u, None) for _, u in known_five])
+
+    options = [
+        ("(a) accept=0.89, ask=0.79", 0.89, 0.79, 0.0),
+        (f"(b) accept=0.89, ask={higher_ask:.2f}", 0.89, higher_ask, 0.0),
+        ("(c) accept=0.89, ask=0.79, ask_margin>=0.05", 0.89, 0.79, 0.05),
+        (
+            f"(d) accept=0.89, ask={higher_ask:.2f}, ask_margin>=0.05",
+            0.89,
+            higher_ask,
+            0.05,
+        ),
+    ]
+    print("\n=== Calibration Split (70%) ===")
+    for label, acc, ask, am in options:
+        m = evaluate_scores(cal_rows, accept=acc, ask=ask, ask_min_margin=am)
+        print(
+            f"{label:45s} | wrong={m['direct_wrong']} | ask_neg={m['ask_neg']}/{m['neg_total']} "
+            f"| direct={m['direct_recall'] * 100:5.1f}% | ask_pos={m['ask_pos_rate'] * 100:5.1f}% "
+            f"| ft={m['fallthrough_rate'] * 100:5.1f}%"
+        )
+
+    print("\n=== Held-Out Split (30%, evaluated once) + 5 Known False Asks ===")
+    for label, acc, ask, am in options:
+        m = evaluate_scores(held_rows, accept=acc, ask=ask, ask_min_margin=am)
+        k = evaluate_scores(known_rows, accept=acc, ask=ask, ask_min_margin=am)
+        print(
+            f"{label:45s} | wrong={m['direct_wrong']} | ask_neg={m['ask_neg']}/{m['neg_total']} "
+            f"| direct={m['direct_recall'] * 100:5.1f}% | ask_pos={m['ask_pos_rate'] * 100:5.1f}% "
+            f"| ft={m['fallthrough_rate'] * 100:5.1f}% | known5_asks={k['ask_neg']}/5"
+        )
+
+
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--download", action="store_true")
@@ -346,6 +435,8 @@ async def main() -> None:
     ap.add_argument(
         "--fixtures", type=Path, default=Path("fixtures/router/utterances.yaml")
     )
+    ap.add_argument("--compare-options", action="store_true")
+    ap.add_argument("--higher-ask", type=float, default=0.81)
     args = ap.parse_args()
 
     if args.download:
@@ -370,6 +461,18 @@ async def main() -> None:
         }
         dups = [u for u, g in cal + held if g and normalize(u) in t1_examples]
         print(f"Verbatim duplicates against Tier-1 examples: {len(dups)}")
+
+        if args.compare_options:
+            await compare_options(
+                args.models_dir / "bge-small-en-v1.5",
+                cal,
+                held,
+                intents,
+                bus,
+                prompts,
+                higher_ask=args.higher_ask,
+            )
+            return
 
         for name in HF_MODELS:
             mdir = args.models_dir / name
