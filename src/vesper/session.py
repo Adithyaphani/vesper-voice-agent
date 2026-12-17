@@ -533,7 +533,12 @@ class Session:
                         pass
                     return SttResult(None, "no_speech")
             waiter.cancel()
-        return await task
+        res = await task
+        if trace is not None and res.text and "path" not in trace.meta:
+            trace.meta["path"] = (
+                "cloud_stream" if res.source == "cloud" else str(res.source)
+            )
+        return res
 
     async def listen_for_reply(
         self, turn_id: str, *, timeout_s: float | None = None

@@ -326,12 +326,11 @@ class LocalDecision:
     text: str | None
     raw_text: str
     min_conf: float
-    reason: (
-        str  # accepted | empty | unk | low_confidence | no_tier1_match | unavailable
-    )
+    reason: str  # accepted | empty | unk | low_confidence | no_tier1_match | ambiguous_slot | unavailable
+    lowest_word: str | None = None
 
 
-Tier1CheckFn = Callable[[str], Awaitable[bool] | bool]
+Tier1CheckFn = Callable[[str], Awaitable[bool | str] | bool | str]
 
 
 async def evaluate_local_result(
@@ -343,31 +342,45 @@ async def evaluate_local_result(
 ) -> LocalDecision:
     """Apply Guide §10.2 strict acceptance rule: no [unk], every word >= floor, Tier-1 slot match."""
     raw = text.strip()
+    lowest_obj = min(words, key=lambda w: w.conf) if words else None
+    lowest_word = lowest_obj.word if lowest_obj is not None else None
+    min_conf = lowest_obj.conf if lowest_obj is not None else 0.0
+
     if not raw:
-        return LocalDecision(False, None, "", 0.0, "empty")
+        return LocalDecision(False, None, "", 0.0, "empty", lowest_word)
     if UNK_TOKEN in raw.lower() or any(w.word.lower() == UNK_TOKEN for w in words):
-        return LocalDecision(False, None, raw, 0.0, "unk")
+        return LocalDecision(False, None, raw, min_conf, "unk", lowest_word)
     if words:
-        min_conf = min(w.conf for w in words)
         if min_conf < confidence_floor:
-            return LocalDecision(False, None, raw, min_conf, "low_confidence")
+            return LocalDecision(
+                False, None, raw, min_conf, "low_confidence", lowest_word
+            )
     else:
-        min_conf = 0.0
         if confidence_floor > 0:
-            return LocalDecision(False, None, raw, 0.0, "low_confidence")
+            return LocalDecision(False, None, raw, 0.0, "low_confidence", None)
 
     norm = normalize(raw)
     if not norm:
-        return LocalDecision(False, None, raw, min_conf, "empty")
+        return LocalDecision(False, None, raw, min_conf, "empty", lowest_word)
 
     if tier1_matches is not None:
-        ok = tier1_matches(norm)
-        if inspect.isawaitable(ok):
-            ok = await ok
-        if not ok:
-            return LocalDecision(False, None, raw, min_conf, "no_tier1_match")
+        outcome = tier1_matches(norm)
+        if inspect.isawaitable(outcome):
+            outcome = await outcome
+        if isinstance(outcome, str):
+            if outcome != "ok":
+                reason = (
+                    "ambiguous_slot"
+                    if outcome == "ambiguous_slot"
+                    else "no_tier1_match"
+                )
+                return LocalDecision(False, None, raw, min_conf, reason, lowest_word)
+        elif not outcome:
+            return LocalDecision(
+                False, None, raw, min_conf, "no_tier1_match", lowest_word
+            )
 
-    return LocalDecision(True, raw, raw, min_conf, "accepted")
+    return LocalDecision(True, raw, raw, min_conf, "accepted", lowest_word)
 
 
 class LocalCommandSession(Protocol):

@@ -558,10 +558,26 @@ class SemanticRouter:
             return RouteDecision.agent()
 
         top = ranked[0]
-        second_score = ranked[1].score if len(ranked) > 1 else -1.0
+        second = ranked[1] if len(ranked) > 1 else None
+        second_score = second.score if second is not None else -1.0
         margin = top.score - second_score
 
+        def _record_tier2(action: str, selected: str | None = None) -> None:
+            if turn.trace is not None:
+                turn.trace.meta["tier2"] = {
+                    "best_intent": top.intent.definition.id,
+                    "best_score": round(top.score, 4),
+                    "second_intent": second.intent.definition.id if second else None,
+                    "second_score": (
+                        round(second.score, 4) if second is not None else None
+                    ),
+                    "margin": round(margin, 4),
+                    "action": action,
+                    "selected": selected,
+                }
+
         if top.score >= self.accept and margin >= self.min_margin:
+            _record_tier2("accept", top.intent.definition.id)
             return RouteDecision(
                 tier=2,
                 intent=top.intent.definition.id,
@@ -592,6 +608,7 @@ class SemanticRouter:
                     expires_s=self.select_s,
                 )
             except PromptAborted:
+                _record_tier2("ask", None)
                 return RouteDecision(
                     tier=2,
                     intent=top.intent.definition.id,
@@ -601,6 +618,7 @@ class SemanticRouter:
                     cancel_reason="Cancelled.",
                 )
             if picked is None:
+                _record_tier2("ask", None)
                 return RouteDecision(
                     tier=2,
                     intent=None,
@@ -615,6 +633,7 @@ class SemanticRouter:
                 else picked
             )
             chosen = by_id.get(str(picked_id))
+            _record_tier2("ask", chosen.intent.definition.id if chosen else None)
             if chosen is None:
                 return RouteDecision.agent()
             return RouteDecision(

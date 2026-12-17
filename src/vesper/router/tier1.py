@@ -78,11 +78,11 @@ class Tier1Router:
         self.select_s = select_s
         self.guards = dict(guards or {})
 
-    async def matches_resolved(self, utterance: str) -> bool:
-        """Return True iff `utterance` matches a single Tier-1 intent with all slots resolved (no prompts)."""
+    async def check_resolved(self, utterance: str) -> str:
+        """Return `'ok'`, `'ambiguous_slot'`, or `'no_tier1_match'` for `utterance` without prompting."""
         norm = normalize(utterance)
         if not norm:
-            return False
+            return "no_tier1_match"
         matches: list[tuple[int, CompiledIntent, dict[str, str]]] = []
         for intent in self.intents:
             if intent.definition.guard is not None:
@@ -104,24 +104,33 @@ class Tier1Router:
             if best_groups is not None:
                 matches.append((best_len, intent, best_groups))
         if not matches:
-            return False
+            return "no_tier1_match"
         viable: list[int] = []
+        saw_ambiguous = False
         for lit_len, intent, raw_slots in matches:
             ok = True
             for slot_name, raw_val in raw_slots.items():
                 outcome = await self.slots.resolve(raw_val, intent.slots[slot_name])
+                if isinstance(outcome, Ambiguous):
+                    saw_ambiguous = True
+                    ok = False
+                    break
                 if not isinstance(outcome, Resolved):
                     ok = False
                     break
             if ok:
                 viable.append(lit_len)
         if not viable:
-            return False
+            return "ambiguous_slot" if saw_ambiguous else "no_tier1_match"
         if len(viable) > 1:
             viable.sort(reverse=True)
             if viable[0] - viable[1] < MIN_LITERAL_MARGIN:
-                return False
-        return True
+                return "no_tier1_match"
+        return "ok"
+
+    async def matches_resolved(self, utterance: str) -> bool:
+        """Return True iff `utterance` matches a single Tier-1 intent with all slots resolved (no prompts)."""
+        return (await self.check_resolved(utterance)) == "ok"
 
     async def route(self, turn: Turn) -> RouteDecision:
         """Match `turn.utterance` against Tier-1 intents, emitting `ROUTE_DECISION` and trace marks."""

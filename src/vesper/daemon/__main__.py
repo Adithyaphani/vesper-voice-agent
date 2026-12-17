@@ -121,6 +121,7 @@ from ..state import StateMachine
 from ..stt.base import SttResult
 from ..stt.sarvam import SarvamStt
 from ..supervisor import Supervisor
+from ..turn_log import TurnLogger
 
 log = logging.getLogger(__name__)
 
@@ -395,7 +396,7 @@ def _build_stt(
                     open_local=open_local,
                     bus=bus,
                     tier1_matches=(
-                        router.matches_resolved if router is not None else None
+                        router.check_resolved if router is not None else None
                     ),
                     confidence_floor=cfg.stt.confidence_floor,
                     pace_factor=cfg.stt.replay_pace_factor,
@@ -452,6 +453,7 @@ async def main(cfg: Config | None = None) -> None:
     conn = await aiosqlite.connect(db_path)
     mic_sup: MicSupervisor | None = None
     wake_logger: WakeLogger | None = None
+    turn_logger: TurnLogger | None = None
     stt: Any = None
     session: Session | None = None
     supervisor: Supervisor | None = None
@@ -631,6 +633,7 @@ async def main(cfg: Config | None = None) -> None:
         wake_stats = WakeStats()
         wake_logger = WakeLogger(cfg.wakeword.log_dir, keep=cfg.wakeword.max_clips)
         wake_logger.start()
+        turn_logger = TurnLogger(Path("logs/turns.jsonl"))
         supervisor = Supervisor(
             cfg,
             bus,
@@ -638,6 +641,7 @@ async def main(cfg: Config | None = None) -> None:
             backend,
             on_before_idle=lambda: drain(wake_q),
             sessions=sessions,
+            turn_logger=turn_logger,
         )
         stt = _build_stt(
             cfg,
@@ -826,6 +830,8 @@ async def main(cfg: Config | None = None) -> None:
             mic_sup.stop()
         if wake_logger is not None:
             wake_logger.stop()
+        if turn_logger is not None:
+            turn_logger.close()
         if stt is not None:
             await _close_stt(stt)
         if backends is not None and backends.windows is not None:

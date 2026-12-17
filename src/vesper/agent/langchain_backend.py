@@ -169,6 +169,7 @@ class LangChainBackend(AgentBackend):
         """
         self.cfg, self.checkpointer, self.clock = cfg, checkpointer, clock
         self.sessions = sessions
+        self.num_tools = len(tools) + 1
         self.max_session_tokens = (
             max_session_tokens
             if max_session_tokens is not None
@@ -306,6 +307,8 @@ class LangChainBackend(AgentBackend):
 
     async def _stream(self, payload, turn_id: str, *, turn: Turn | None = None):
         active_turn = turn or Turn(id=turn_id)
+        if active_turn.trace is not None:
+            active_turn.trace.meta["agent_num_tools"] = self.num_tools
         token = current_turn_var.set(active_turn)
         final_text, last_tool_result, asked = "", "", False
         try:
@@ -341,6 +344,28 @@ class LangChainBackend(AgentBackend):
                         else []
                     ):
                         if isinstance(msg, AIMessage) and node == "model":
+                            if active_turn.trace is not None:
+                                usage = getattr(msg, "usage_metadata", None)
+                                ptoks = (
+                                    usage.get("input_tokens")
+                                    if isinstance(usage, dict)
+                                    else None
+                                )
+                                if ptoks is None:
+                                    rmeta = getattr(msg, "response_metadata", None)
+                                    if isinstance(rmeta, dict):
+                                        tusage = rmeta.get("token_usage") or rmeta.get(
+                                            "usage"
+                                        )
+                                        if isinstance(tusage, dict):
+                                            ptoks = tusage.get(
+                                                "prompt_tokens"
+                                            ) or tusage.get("input_tokens")
+                                if (
+                                    ptoks is not None
+                                    and "prompt_tokens" not in active_turn.trace.meta
+                                ):
+                                    active_turn.trace.meta["prompt_tokens"] = int(ptoks)
                             final_text = (
                                 msg.content
                                 if isinstance(msg.content, str)

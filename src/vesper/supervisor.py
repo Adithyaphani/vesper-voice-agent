@@ -54,6 +54,7 @@ from .protocol import Event, EventType, State, error
 from .session_ids import SessionIds
 from .state import StateMachine
 from .trace import Trace
+from .turn_log import TurnLogger, build_turn_record
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +73,7 @@ class Supervisor:
         sessions: SessionIds | None = None,
         rest_state: Callable[[], State] | None = None,
         on_turn_done: Callable[[str, bool], None] | None = None,
+        turn_logger: TurnLogger | None = None,
     ):
         """Initialise the turn supervisor with `cfg`, `bus`, `state`, `backend`, and lifecycle hooks."""
         self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
@@ -79,6 +81,7 @@ class Supervisor:
         self._listen_reply = listen_reply
         self._rest_state_fn = rest_state
         self._on_turn_done = on_turn_done
+        self.turn_logger = turn_logger
         self.sessions = sessions or SessionIds(idle_s=cfg.session.idle_s)
         self._task: asyncio.Task | None = None
         self._reply: asyncio.Future[str] | None = None
@@ -206,6 +209,14 @@ class Supervisor:
                 )
             )
             trace.dump(str(self.cfg.state_dir / "trace.jsonl"))
+            eff_source = str(trace.meta.get("source") or source)
+            if self.turn_logger is not None and eff_source in (
+                "wake",
+                "ptt",
+                "command_session",
+                "conversation",
+            ):
+                self.turn_logger.log(build_turn_record(trace, utterance_final=text))
             self._reply = None
             if self._on_before_idle is not None:
                 self._on_before_idle()
@@ -232,9 +243,13 @@ class Supervisor:
             if ev.type is EventType.TOKEN and "first_token" not in trace.marks:
                 trace.mark("first_token")
             if ev.type is EventType.TOOL_STARTED:
+                if "first_handler_start" not in trace.marks:
+                    trace.mark("first_handler_start")
                 tool_name = ev.data.get("tool")
                 if tool_name:
                     trace.meta["tools"].append(tool_name)
+            if ev.type is EventType.TOOL_FINISHED:
+                trace.mark("action_done")
             if ev.type is EventType.ANSWER:
                 trace.mark("answer")
                 got_answer = True

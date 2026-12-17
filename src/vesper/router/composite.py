@@ -109,6 +109,8 @@ class CompositeBackend:
             )
             return
         if dec.tier == 0 or dec.handler_id is None:
+            if active_turn.trace is not None:
+                active_turn.trace.meta["route_tier"] = 3
             async for ev in self.agent.run(
                 turn_id,
                 user_text,
@@ -118,6 +120,8 @@ class CompositeBackend:
                 yield ev
             return
 
+        if active_turn.trace is not None:
+            active_turn.trace.meta["handler_id"] = dec.handler_id
         yield Event(
             type=EventType.TOOL_STARTED,
             data={

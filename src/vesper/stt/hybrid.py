@@ -190,6 +190,8 @@ class HybridStt:
 
         if self._on_turn_active is not None:
             self._on_turn_active(True)
+        if trace is not None:
+            trace.meta["vad_hangover_ms"] = float(self.vad.hangover_ms)
         try:
             decision, heard_speech, hit_cap = await self._capture(
                 frames,
@@ -205,6 +207,8 @@ class HybridStt:
                 return SttResult(None, "no_speech", source="local")
 
             if decision.accepted and decision.text:
+                if trace is not None:
+                    trace.meta["path"] = "local_vosk"
                 if early is not None:
                     await early.close()
                 return SttResult(decision.text, "final", source="local")
@@ -228,6 +232,8 @@ class HybridStt:
                 if trace is not None:
                     trace.mark("cloud_final")
                 if res.reason != "error":
+                    if trace is not None:
+                        trace.meta["path"] = "cloud_replay"
                     self._set_degraded(False)
                     return res
                 # Cloud failed; check if breaker opened or fall through to offline recognizer
@@ -241,6 +247,8 @@ class HybridStt:
             # Offline fallback: local open recognizer (whisper)
             if self.open_local is not None:
                 off = await self.open_local.transcribe_pcm(buf.pcm_bytes())
+                if trace is not None:
+                    trace.meta["path"] = "offline_whisper"
                 if off.reason == "offline_unavailable":
                     return SttResult(None, "offline_unavailable", source="offline")
                 return off
@@ -276,11 +284,17 @@ class HybridStt:
         speech_started = False
         speech_ended = False
         last_partial = ""
+        last_raw_partial = ""
         raw_peak = 0
         raw_frames: list[bytes] = []
 
         async def _process_frame(raw_frame: Any) -> None:
-            nonlocal speech_started, speech_ended, last_partial, raw_peak
+            nonlocal \
+                speech_started, \
+                speech_ended, \
+                last_partial, \
+                last_raw_partial, \
+                raw_peak
             pcm = _to_pcm_bytes(raw_frame)
             raw_frames.append(pcm)
             raw_arr = np.frombuffer(pcm, dtype=np.int16)
@@ -301,6 +315,8 @@ class HybridStt:
             partial = await loop.run_in_executor(
                 local_stt_pool, session.accept_pcm, leveled
             )
+            if partial:
+                last_raw_partial = partial
             if partial and partial != last_partial and "[unk]" not in partial:
                 last_partial = partial
                 try:
@@ -380,4 +396,12 @@ class HybridStt:
                 decision = decision2
         if trace is not None:
             trace.mark("local_final")
+            if not decision.accepted:
+                trace.meta["local_miss"] = {
+                    "reason": decision.reason,
+                    "min_word_conf": round(decision.min_conf, 4),
+                    "lowest_word": decision.lowest_word,
+                    "vosk_text": decision.raw_text,
+                    "partial_text": last_raw_partial,
+                }
         return decision, True, buf.at_cap
