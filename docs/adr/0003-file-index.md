@@ -10,13 +10,13 @@ Vesper needs fast, safe voice search over files and folders inside configured `a
 
 ## Candidates Benchmarked
 
-Measured on a synthetic 5,002-file tree (50 folders × 100 files + 2 budget spreadsheets) since the fresh laptop's real `~/Documents`/`~/Downloads`/`~/Desktop` folders currently hold only 1 entry each.
+> **Benchmark caveat:** These timings were measured on a **synthetic 5,002-file tree** (50 folders × 100 files + 2 budget spreadsheets), because the fresh laptop's real `~/Documents`/`~/Downloads`/`~/Desktop` folders held only 1 entry each at the time. **`fd` and `plocate` were not measured fairly**: `fd`/`fdfind` was not installed, and `plocate` ran against an empty index (`rc=1`). The real home directory has not been benchmarked.
 
 | Candidate | Initial build | Incremental refresh | Search p50 / p95 | Memory | Stale after a copy |
 | --- | ---: | ---: | ---: | ---: | --- |
 | **A. Own SQLite FTS5 + `rapidfuzz` index (`FileIndex`)**, directory walk of `allowed_roots` on low-priority worker thread (`nice +10`), refreshed by dir `mtime_ns` and updated directly by Vesper's file handlers | **2,376 ms** (5,002 files) | **25.5 ms** (no-op) / **106.1 ms** (1 changed 100-file dir) | **20.1 ms / 24.7 ms** | **5.0 MB** peak Python (`2.7 MB` DB+WAL) | Never for Vesper actions (`upsert_path`/`remove_path`); <=5 min for external edits |
-| **B. `fd` on demand** scoped to `allowed_roots` | n/a | n/a | Not measured (`fd`/`fdfind` not installed) | None | Never |
-| **C. `plocate`** filtered by `allowed_roots` | n/a (system job) | Daily (`updatedb`) | **4.1 ms / 7.9 ms** (unfiltered, `rc=1` on empty index) | None | Up to 24 h until next `updatedb` |
+| **B. `fd` on demand** scoped to `allowed_roots` | n/a | n/a | Not measured unfairly (`fd`/`fdfind` not installed) | None | Never |
+| **C. `plocate`** filtered by `allowed_roots` | n/a (system job) | Daily (`updatedb`) | Not fairly measured (**4.1 ms / 7.9 ms** on empty index, `rc=1`) | None | Up to 24 h until next `updatedb` |
 
 ### Wake-Word Impact Check (Guide §4.5)
 
@@ -28,6 +28,8 @@ Measured with `models/wakeword/hey_vesper.onnx` (`load_model()` with ONNX 1-thre
 ## Decision
 
 Adopt **Candidate A (SQLite FTS5 + `rapidfuzz` in `vesper.db` with incremental directory-mtime refresh)**, matching the Phase 2 Guide's default.
+
+> **Implementation note (verified 2026-12-21):** The repository does **not** use `watchdog` (no `watchdog` dependency in `pyproject.toml` or `src/`). `IndexRefresher` (`src/vesper/index/refresher.py`) polls incremental directory `mtime_ns` refreshes every `300 s` (`file_interval_s = 300.0`) for files/music/recents and `900 s` (`app_interval_s = 900.0`) for apps/bookmarks, plus immediate `upsert_path()` / `remove_path()` updates after Vesper's own file actions.
 
 ## Consequences
 

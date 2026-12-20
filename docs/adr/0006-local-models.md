@@ -137,6 +137,35 @@ max_phrases = 800
 replay_pace_factor = 0.0
 ```
 
+### Sarvam Billing Note (Confirmed 2026-12-19)
+
+Sarvam bills a **live realtime socket for every second it is connected, with or without audio** (file translation is billed by clip length). An early-opened socket therefore incurs connected-second charges even on local Vosk hits (38.5% of live commands) and `no_speech` wakes. Mitigations implemented in Phase 3 Step 1:
+- `HybridStt` calls `await early.close()` immediately when Vosk accepts (not at any timeout).
+- `socket_connected_s` and path/outcome (`local_hit`, `cloud_miss`, `offline`, `no_speech`) are logged per wake (`wake.jsonl`) and per turn (`logs/turns.jsonl` + `trace.jsonl`).
+- `[stt] early_open = true` (default on) lets us disable early socket opening so the socket opens only on a local miss with buffered burst replay; the default (D11) is decided from logged connected seconds and per-second pricing.
+
+---
+
+## Part 3: Tier-2 Compound Guard & Command-Session Exit Phrases (2026-12-18)
+
+Added after Pre-v2.0.7 live measurements showed Tier 2 acting on two-part commands (`"what is the time and what's today's day"` ran only `time.now`), unwanted ask-band prompts on short chat/compound turns, and `"Exit."` in command mode falling through to the agent.
+
+### Compound-Utterance Guard (`src/vesper/router/semantic.py`, `src/vesper/config.py`)
+
+Before Tier 2 accepts or opens a `"Did you mean?"` prompt, `SemanticRouter.check_compound_guard()` falls through to Tier 3 (`RouteDecision.agent()`) and logs `tier2.action = "guard_fallthrough"` with `tier2.guard = "connector" | "length"` if either holds:
+- **Connector / clause comma (`guard = "connector"`):** the normalized text contains a configured whole-word/phrase connector from `[router].connectors` (default: `and`, `then`, `also`, `and then`, `after that`, `afterwards`, `plus`), **or** the raw text contains a comma separating two clauses (ignoring wake/polite prefixes, trailing `, please`, and numeric commas `\d,\d`).
+- **Length rule (`guard = "length"`):** `len(normalize(utterance).split()) > max_example_tokens(candidate_intent) + [router].length_margin` (default `length_margin = 3`).
+
+Tier 1 is unchanged so connectors inside legitimate slots (e.g., `"find salt and pepper"` → `files.search`) still match deterministically while leftover tails never match.
+
+### Command-Session Exit Phrases (`src/vesper/session.py`, `intents/command_session.yaml`)
+
+Added to `COMMAND_EXIT_PHRASES` and the `in_command_session`-guarded `session.command_end` intent (`semantic: false`):
+- Existing: `that's all` (`thats all`), `stop listening`, `exit command mode`, `end command mode`, `leave command mode`
+- Added: **`exit`**, **`quit`**, **`done`**, **`finish`**, **`i'm done`** (`im done`), **`that's it`** (`thats it`)
+
+Matched after normalization (so `"Exit."`, `"I'm Done."`, and `"That's It!"` end an active command session without reaching the agent) and never active outside a command session.
+
 ---
 
 ## Part 4: Cache Fix and Recalibration (2026-12-18)

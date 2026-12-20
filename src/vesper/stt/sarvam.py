@@ -42,6 +42,7 @@ import asyncio
 import base64
 import contextlib
 import logging
+import time
 from collections.abc import Sequence
 from typing import Any
 
@@ -76,26 +77,46 @@ def b64(pcm: bytes | bytearray | memoryview | Sequence[int]) -> str:
     return base64.b64encode(_to_pcm_bytes(pcm)).decode("utf-8")
 
 
+def _add_socket_connected_s(trace: Any, elapsed_s: float) -> None:
+    if trace is None or elapsed_s < 0:
+        return
+    prev = float(trace.meta.get("socket_connected_s", 0.0) or 0.0)
+    trace.meta["socket_connected_s"] = round(prev + elapsed_s, 3)
+
+
 class EarlyCloudSession:
     """An already-opened Sarvam WebSocket kept alive with 5 s pings and zero audio sent."""
 
-    def __init__(self, cm: Any, ws: Any, pinger: asyncio.Task[None]) -> None:
+    def __init__(
+        self,
+        cm: Any,
+        ws: Any,
+        pinger: asyncio.Task[None],
+        *,
+        opened_at: float | None = None,
+        trace: Any = None,
+    ) -> None:
         """Wrap an entered WebSocket context manager and its 5 s keepalive `pinger` task."""
         self._cm = cm
         self.ws = ws
         self.pinger = pinger
+        self.opened_at = time.monotonic() if opened_at is None else opened_at
+        self.trace = trace
         self._closed = False
 
-    async def close(self) -> None:
-        """Idempotently cancel the keepalive pinger and close the WebSocket."""
+    async def close(self) -> float:
+        """Idempotently cancel the keepalive pinger, close the WebSocket, and record connected seconds."""
         if self._closed:
-            return
+            return 0.0
         self._closed = True
         self.pinger.cancel()
         with contextlib.suppress(BaseException):
             await self.pinger
         with contextlib.suppress(BaseException):
             await self._cm.__aexit__(None, None, None)
+        elapsed_s = max(0.0, time.monotonic() - self.opened_at)
+        _add_socket_connected_s(self.trace, elapsed_s)
+        return elapsed_s
 
 
 class SarvamStt:
@@ -142,8 +163,9 @@ class SarvamStt:
             return None
         if trace is not None:
             trace.mark("ws_open")
+        opened_at = time.monotonic()
         pinger = asyncio.create_task(self._pinger(ws))
-        return EarlyCloudSession(cm, ws, pinger)
+        return EarlyCloudSession(cm, ws, pinger, opened_at=opened_at, trace=trace)
 
     async def transcribe(
         self,
@@ -163,8 +185,10 @@ class SarvamStt:
 
         for attempt in range(2):
             spoken = asyncio.Event()
+            opened_at: float | None = None
             try:
                 async with self._open() as ws:
+                    opened_at = time.monotonic()
                     if trace is not None and attempt == 0:
                         trace.mark("ws_open")
                     sender = asyncio.create_task(
@@ -207,6 +231,11 @@ class SarvamStt:
                     continue
                 log.exception("stt failed")
                 return SttResult(None, "error", source="cloud")
+            finally:
+                if opened_at is not None:
+                    _add_socket_connected_s(
+                        trace, max(0.0, time.monotonic() - opened_at)
+                    )
         return SttResult(None, "error", source="cloud")
 
     async def replay_and_finish(
@@ -237,6 +266,7 @@ class SarvamStt:
             cm = None
             ws = None
             pinger = None
+            opened_at: float | None = None
             try:
                 if use_early is not None:
                     ws = use_early.ws
@@ -244,6 +274,7 @@ class SarvamStt:
                 else:
                     cm = self._open()
                     ws = await cm.__aenter__()
+                    opened_at = time.monotonic()
                     if trace is not None and "ws_open" not in trace.marks:
                         trace.mark("ws_open")
                     pinger = asyncio.create_task(self._pinger(ws))
@@ -308,6 +339,10 @@ class SarvamStt:
                 elif cm is not None:
                     with contextlib.suppress(BaseException):
                         await cm.__aexit__(None, None, None)
+                    if opened_at is not None:
+                        _add_socket_connected_s(
+                            trace, max(0.0, time.monotonic() - opened_at)
+                        )
 
         return SttResult(None, "error", source="cloud")
 

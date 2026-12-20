@@ -42,3 +42,31 @@ Status is unchanged: provisional. Three things in the text above need correcting
 1. **Where the date goes.** The date and time are put at the start of the user message on every turn, not in the system prompt. llama-server rejects a second system message, and the agent already has one. With the date line in the message, `multi-01` passes through the agent loop (`agent-multi-01`), which is the check this ADR asked for.
 2. **What "asks instead of guessing 9/9" measured.** The Phase 0 probe counted a response as asking if the model called `ask_user` **or** wrote plain text ending in a question mark, and the saved results do not record which. So the 9/9 shows the model did not guess a missing detail. It does not show that the model uses the `ask_user` tool. In the agent loop on Nov 28, `ask_user` was called in 2 of 360 first responses to prompts with a missing detail; the rest were plain-text questions. Temperature (0 and 0.2), a fixed or live clock, and the prompt cache made no difference. When the detail is present the model chose the right tool 180 of 180 times and never over-asked.
 3. **Effect on the decision.** The model choice for Phase 1 stands, because the model never guessed. The fix is in the system prompt and tool wording (an explicit rule that questions go through `ask_user`), measured with `probes/ask_consistency.py`, and the human-in-the-loop eval cases are the check. If that does not work, this ADR is revisited with the Qwen2.5 14B comparison. Until the rule is measured, the multi-tool and asking results should be read as "provisional" in both senses.
+
+## Addendum, 2026-12-21 (Phase 3 Step 1: Qwen4-35B-A3B, 65K vs 100K, 55-Tool Ask Eval)
+
+Status remains **provisional** (until the laptop session checks model fit and latency).
+
+- **Current Dev PC model:** `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M` (`temperature = 1.0`, `request_timeout_s = 90.0`).
+- **`llama-server` flags:** `-hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M --jinja -c <ctx> -np 1 -ngl 999 --cpu-moe -fa on -ctk q8_0 -ctv q8_0 -b 4096 -ub 2048 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0 --repeat-penalty 1.0 --host 127.0.0.1 --port 8080`.
+- **Machine:** Dev PC (CachyOS Linux, Ryzen 9 7900X 12C/24T, RTX 4070 Ti Super 16 GiB, 64 GiB DDR5).
+- **Production tool list (`core`, with `files.list` added and `brightness` unavailable on this desktop):** **`55` agent-visible tools** (`54` handlers + `ask_user` at index 0).
+
+### Context Comparison (`-c 65536` vs `-c 100000`, 55 tools, `stream_usage=True`)
+
+| Metric | `-c 65536` (default kept) | `-c 100000` | Delta |
+| --- | ---: | ---: | ---: |
+| Idle RAM (`VmRSS`) | `22.56 GiB` | `22.59 GiB` | `+0.03 GiB` |
+| Peak RAM (`VmHWM`) | `24.36 GiB` | `24.44 GiB` | `+0.08 GiB` |
+| Idle GPU VRAM | `7,017 MiB` | `7,865 MiB` | `+848 MiB` |
+| Peak GPU VRAM | `7,473 MiB` | `8,100 MiB` | `+627 MiB` |
+| Cold short TTFT (`4,492` prompt tok) | `3,672 ms` (`total 4,030 ms`) | `3,815 ms` (`total 4,180 ms`) | `+143 ms` |
+| Warm short TTFT (`4,547` prompt tok) | `671 ms` (`total 712 ms`) | `770 ms` (`total 912 ms`) | `+99 ms` |
+| Long session TTFT (`27,464` prompt tok) | `14,595 ms` (`total 14,619 ms`) | `15,262 ms` (`total 15,308 ms`) | `+667 ms` (`+4.6%`) |
+| `hitl-ask-when-missing-01` (55 tools) | **`10/10`** | **`10/10`** | `0` |
+| `hitl-no-ask-when-inferable-01` (55 tools) | **`5/5`** | **`5/5`** | `0` |
+| `hitl-no-ask-when-inferable-02` (55 tools) | **`5/5`** | **`5/5`** | `0` |
+| `agent-multi-01` (55 tools, seeded `budget-2026.xlsx`) | **`3/10`** (2 `ask_user`, 5 `job=[]`) | **`3/10`** (3 `ask_user`, 4 `job=[]`) | `0` |
+
+- **Tool budget:** Ask eval (`hitl-ask-when-missing-01`, `hitl-no-ask-when-inferable-01`, `-02`) passes **20/20** at **`55` tools** (also passed `10/10` on `hitl-ask-when-missing-01` at `58` tools). `[models.local].tool_budget = 55`. Note: `agent-multi-01` scored only **3/10** with the full real `reminder.create` handler list vs **10/10** on the 13-tool placeholder eval — worth diagnosing in Phase 3 Step 3.
+- **Context default kept at `65536`** (`[models.local].context = 65536`, `max_session_tokens = 45000` ≈ 69%). `100000` fits comfortably on the 64 GiB / 16 GiB Dev PC with small latency overhead (`+99 ms` warm, `+667 ms` at 27.5K tokens) and is already set in the local user unit `~/.config/systemd/user/llama-server.service`; final choice between `65536` and `100000` is deferred to you.

@@ -696,3 +696,20 @@
     shows_candidates: false
     final_state: IDLE
   forbid: [session.new]
+
+- id: session-router-memory-01
+  category: session
+  tags: [router]
+  input:
+    turns:
+      - "volume up"
+      - "pause"
+      - "what did I just ask you to do?"
+  context:
+    model_script:
+      - "say:You turned the volume up and paused playback."
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+    last_input_contains: ["volume up", "pause"]

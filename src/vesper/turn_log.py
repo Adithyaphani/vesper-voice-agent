@@ -158,6 +158,9 @@ def build_turn_record(
         "ts": trace.ts,
         "utterance_final": utterance_final or str(meta.get("utterance_final", "")),
         "path": meta.get("path"),
+        "stt_outcome": meta.get("stt_outcome"),
+        "socket_connected_s": meta.get("socket_connected_s"),
+        "prompt_wait_ms": int(meta.get("prompt_wait_ms", _await_wait_ms(marks))),
         "intent": meta.get("intent"),
         "tier": tier,
         "handler_id": handler_id,
@@ -217,6 +220,7 @@ def build_turn_record(
             "agent_total_ms": agent_total_ms,
             "num_tools": meta.get("agent_num_tools"),
             "prompt_tokens": meta.get("prompt_tokens"),
+            "completion_tokens": meta.get("completion_tokens"),
         }
 
     return record

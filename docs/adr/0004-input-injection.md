@@ -40,7 +40,7 @@ Measured with `spikes/input_injection.py` running `wdotool -v type hello` (defau
 
 | Route | Required Permissions | What It Opens Up for Other Programs | Verdict |
 | --- | --- | --- | --- |
-| **`wdotool` (`libei` + RemoteDesktop portal)** | Standard unprivileged user session + one-time interactive KDE RemoteDesktop consent; `restore_token` stored `0600` at `~/.local/state/wdotool/portal.token` | Scoped to the portal session/token (`0600`), visible and revocable in Plasma Settings; stays inside KWin's Wayland focus and compositor permission boundaries | **Selected (GO)** |
+| **`wdotool` (`libei` + RemoteDesktop portal)** | Standard unprivileged user session + one-time interactive KDE RemoteDesktop consent; `restore_token` stored `0600` at `~/.local/state/wdotool/portal.token` | **NOT scoped against other processes running as the same user:** any process under the user's UID can read `0600` `~/.local/state/wdotool/portal.token` and potentially reuse it. It does remain visible and revocable in Plasma Settings and inside KWin's Wayland focus boundaries; Vesper's dispatcher rules are the protection | **Selected (GO)** |
 | **`ydotool` (`/dev/uinput`)** | `ydotoold` daemon + read/write on `/dev/uinput` (either `uaccess` seat ACL — observed on Kubuntu 26.04 as `user:saisivakesh:rw-` — or a custom `udev` rule / `input` group) | Any process running as the user (or in `input`/`uinput` group) can synthesize arbitrary kernel-level HID events bypassing Wayland compositor isolation, screen-lock boundaries, and portal visibility; adding `input` group also allows reading raw `/dev/input/event*` (keylogging) | **Skipped / Not needed** |
 
 ---
@@ -53,3 +53,12 @@ Before enabling `features.input_injection` or implementing dictation/shortcuts i
 2. **Block terminals and password fields:** Refuse (or require explicit confirmation for) injection when the active window is a terminal emulator (e.g. `org.kde.konsole`, `kitty`, `alacritty`, `foot`, `wezterm`, `gnome-terminal`) or when a password field/manager (e.g. KeePassXC, Bitwarden, polkit/kwallet prompt) is focused.
 3. **Never send `Enter` implicitly:** Dictated text must never append a newline or `Return` key unless the user explicitly asks to submit/press Enter.
 4. **Risk gating:** Shortcut/dictation handlers go through `Dispatcher` (never direct `wdotool` calls from the model) and respect the `input_injection` feature flag.
+5. **Newlines become spaces:** Any newline characters (`\n`, `\r`) in dictated text must be replaced with spaces before injection so multi-line text cannot trigger accidental submits.
+6. **Non-layout characters go by clipboard paste:** Characters outside the active XKB keyboard layout (e.g., Telugu script) cannot be reliably typed via `libei` and must fall back to clipboard paste rather than being silently dropped.
+
+---
+
+## Addendum, 2026-12-21 (Phase 3 Step 1, token-reuse check status)
+
+- **Dev PC check (CachyOS):** `wdotool` is not installed and `~/.local/state/wdotool/portal.token` does not exist on the Dev PC, so the live cross-process token-reuse test could **not** be run here. It remains a required **laptop session** check on Kubuntu 26.04 / Plasma 6 Wayland (where `wdotool` and `portal.token` live).
+- **Wording correction:** The earlier permissions table called the `0600` portal token *"scoped"*. In Unix discretionary access control, `0600` only blocks other users — any process running as the same user can read the token file. Until the laptop test proves Plasma's portal rejects reuse by another client, treat the token as readable and reusable by any process you run, and rely on the dispatcher safeguards above.

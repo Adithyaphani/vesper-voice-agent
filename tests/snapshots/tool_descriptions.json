@@ -178,6 +178,32 @@
       "description": "Copy a file or folder into a destination folder without overwriting.",
       "model_name": "files_copy"
     },
+    "files.list": {
+      "args_schema": {
+        "properties": {
+          "folder_id": {
+            "description": "Folder entity ID (`dir:...`) to list recent entries from.",
+            "title": "Folder Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Maximum number of newest entries to return (1 to 50).",
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "folder_id"
+        ],
+        "title": "_ListArgs",
+        "type": "object"
+      },
+      "description": "List the newest entries in one allowed folder (non-recursive), sorted by modification time.",
+      "model_name": "files_list"
+    },
     "files.move": {
       "args_schema": {
         "properties": {

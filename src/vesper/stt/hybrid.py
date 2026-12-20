@@ -122,6 +122,7 @@ class HybridStt:
         tier1_matches: Tier1CheckFn | None = None,
         confidence_floor: float = DEFAULT_CONFIDENCE_FLOOR,
         pace_factor: float = 0.0,
+        early_open: bool = True,
         on_turn_active: Callable[[bool], None] | None = None,
     ) -> None:
         """Initialise `HybridStt` with local VAD/Vosk, optional cloud `SarvamStt`, and offline Whisper."""
@@ -134,6 +135,7 @@ class HybridStt:
         self.tier1_matches = tier1_matches
         self.confidence_floor = confidence_floor
         self.pace_factor = pace_factor
+        self.early_open = bool(early_open)
         self._on_turn_active = on_turn_active
         self._degraded = False
         self._prepared_early: EarlyCloudSession | None = None
@@ -168,6 +170,8 @@ class HybridStt:
         if self._prepared_early is not None:
             await self._prepared_early.close()
             self._prepared_early = None
+        if not self.early_open:
+            return
         if self.cloud_ok() and hasattr(self.cloud, "open_early"):
             self._prepared_early = await self.cloud.open_early(trace=trace)
 
@@ -185,7 +189,12 @@ class HybridStt:
         early = self._prepared_early
         self._prepared_early = None
 
-        if early is None and self.cloud_ok() and hasattr(self.cloud, "open_early"):
+        if (
+            self.early_open
+            and early is None
+            and self.cloud_ok()
+            and hasattr(self.cloud, "open_early")
+        ):
             early = await self.cloud.open_early(trace=trace)
 
         if self._on_turn_active is not None:
@@ -204,13 +213,18 @@ class HybridStt:
             if not heard_speech:
                 if early is not None:
                     await early.close()
+                    early = None
+                if trace is not None:
+                    trace.meta["stt_outcome"] = "no_speech"
                 return SttResult(None, "no_speech", source="local")
 
             if decision.accepted and decision.text:
-                if trace is not None:
-                    trace.meta["path"] = "local_vosk"
                 if early is not None:
                     await early.close()
+                    early = None
+                if trace is not None:
+                    trace.meta["path"] = "local_vosk"
+                    trace.meta["stt_outcome"] = "local_hit"
                 return SttResult(decision.text, "final", source="local")
 
             # Local miss: try cloud replay first if healthy
@@ -234,6 +248,7 @@ class HybridStt:
                 if res.reason != "error":
                     if trace is not None:
                         trace.meta["path"] = "cloud_replay"
+                        trace.meta["stt_outcome"] = "cloud_miss"
                     self._set_degraded(False)
                     return res
                 # Cloud failed; check if breaker opened or fall through to offline recognizer
@@ -249,6 +264,7 @@ class HybridStt:
                 off = await self.open_local.transcribe_pcm(buf.pcm_bytes())
                 if trace is not None:
                     trace.meta["path"] = "offline_whisper"
+                    trace.meta["stt_outcome"] = "offline"
                 if off.reason == "offline_unavailable":
                     return SttResult(None, "offline_unavailable", source="offline")
                 return off

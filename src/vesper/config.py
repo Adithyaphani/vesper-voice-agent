@@ -196,6 +196,22 @@ class RouterConfig(BaseModel):
     length_margin: int = 3
 
 
+class LocalModelConfig(BaseModel):
+    """Local model entry (`[models.local]`, Phase 3 Guide §2 / §1.4)."""
+
+    kind: str = "local_openai"
+    base_url: str = "http://127.0.0.1:8080/v1"
+    context: int = 65536  # measured; 100K fits on Dev PC (decision pending)
+    tool_budget: int = 55  # largest visible-tool count passing ask eval
+    max_session_tokens: int = 45_000  # ~69% of 65536 context
+
+
+class ModelsConfig(BaseModel):
+    """Model table configuration (`[models]`)."""
+
+    local: LocalModelConfig = Field(default_factory=LocalModelConfig)
+
+
 class SessionConfig(BaseModel):
     """Idle, safety-cap, and context-rollover settings for conversation and command sessions."""
 
@@ -203,7 +219,7 @@ class SessionConfig(BaseModel):
     command_idle_s: float = 20.0
     command_max_s: float = 600.0  # 10-minute safety cap for command session
     conversation_idle_s: float = 8.0  # follow-up window when features.conversation=true
-    max_session_tokens: int = 50_000  # approximate rollover ceiling (~70% of -c)
+    max_session_tokens: int = 45_000  # ~69% of -c 65536
 
 
 class PromptsConfig(BaseModel):
@@ -253,6 +269,7 @@ class SttConfig(BaseModel):
     confidence_floor: float = 0.7
     max_phrases: int = 800
     replay_pace_factor: float = 0.0  # 0 = burst; >0 = Nx real time
+    early_open: bool = True  # open Sarvam socket on wake cue; false opens on miss only
 
 
 class SpeakerConfig(BaseModel):
@@ -273,6 +290,7 @@ class Config(BaseModel):
     timeouts: Timeouts = Field(default_factory=Timeouts)
     wakeword: Wakeword = Field(default_factory=Wakeword)
     llm: Llm = Field(default_factory=Llm)
+    models: ModelsConfig = Field(default_factory=ModelsConfig)
     api: Api = Field(default_factory=Api)
     features: Features = Field(default_factory=Features)
     files: FilesConfig = Field(default_factory=FilesConfig)

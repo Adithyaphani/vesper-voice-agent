@@ -56,7 +56,7 @@ import openai
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, AIMessageChunk, ToolMessage
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage, ToolMessage
 from langchain_core.runnables.config import RunnableConfig
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
@@ -102,7 +102,7 @@ def llm_api_key(name: str = "llm") -> str:
 
 
 def make_llm(cfg: Config) -> BaseChatModel:
-    """Construct a `ChatOpenAI` client configured from `cfg.llm` with `max_retries=0`."""
+    """Construct a `ChatOpenAI` client configured from `cfg.llm` with `max_retries=0` and usage streaming."""
     return ChatOpenAI(
         base_url=cfg.llm.base_url,
         api_key=llm_api_key(),
@@ -110,7 +110,40 @@ def make_llm(cfg: Config) -> BaseChatModel:
         temperature=cfg.llm.temperature,
         timeout=cfg.llm.request_timeout_s,
         max_retries=0,
+        stream_usage=True,
     )
+
+
+def extract_usage_tokens(msg: Any) -> tuple[int | None, int | None]:
+    """Extract `(prompt_tokens, completion_tokens)` from an `AIMessage` or `AIMessageChunk`."""
+    prompt_toks: int | None = None
+    comp_toks: int | None = None
+    usage = getattr(msg, "usage_metadata", None)
+    if isinstance(usage, dict):
+        raw_in = usage.get("input_tokens")
+        raw_out = usage.get("output_tokens")
+        if raw_in is not None:
+            prompt_toks = int(raw_in)
+        if raw_out is not None:
+            comp_toks = int(raw_out)
+    if prompt_toks is None or comp_toks is None:
+        rmeta = getattr(msg, "response_metadata", None)
+        if isinstance(rmeta, dict):
+            tusage = rmeta.get("token_usage") or rmeta.get("usage")
+            if isinstance(tusage, dict):
+                if prompt_toks is None:
+                    raw_in = tusage.get("prompt_tokens")
+                    if raw_in is None:
+                        raw_in = tusage.get("input_tokens")
+                    if raw_in is not None:
+                        prompt_toks = int(raw_in)
+                if comp_toks is None:
+                    raw_out = tusage.get("completion_tokens")
+                    if raw_out is None:
+                        raw_out = tusage.get("output_tokens")
+                    if raw_out is not None:
+                        comp_toks = int(raw_out)
+    return prompt_toks, comp_toks
 
 
 def time_line(now: datetime | None = None) -> str:
@@ -275,6 +308,28 @@ class LangChainBackend(AgentBackend):
         """Return the unanswered `ask_user` question for `thread_id`, or `None`."""
         return await self._question(self._config(thread_id))
 
+    async def record_router_turn(
+        self, thread_id: str, user_text: str, assistant_text: str
+    ) -> bool:
+        """Append a router-handled turn to session memory without invoking the LLM.
+
+        Returns `False` if the thread currently has a pending `ask_user`
+        interrupt so parked HITL state is never disturbed.
+        """
+        if await self.pending_question(thread_id) is not None:
+            return False
+        user_msg = f"[{time_line(self.clock() if self.clock else None)}]\n{user_text}"
+        await self.agent.aupdate_state(
+            self._config(thread_id),
+            {
+                "messages": [
+                    HumanMessage(content=user_msg),
+                    AIMessage(content=assistant_text),
+                ]
+            },
+        )
+        return True
+
     async def estimate_tokens(self, thread_id: str) -> int:
         """Estimate thread context size as total message characters divided by 4."""
         state = await self.agent.aget_state(self._config(thread_id))
@@ -311,6 +366,14 @@ class LangChainBackend(AgentBackend):
             active_turn.trace.meta["agent_num_tools"] = self.num_tools
         token = current_turn_var.set(active_turn)
         final_text, last_tool_result, asked = "", "", False
+        upd_prompt_toks = 0
+        upd_comp_toks = 0
+        saw_upd_prompt = False
+        saw_upd_comp = False
+        stream_prompt_toks = 0
+        stream_comp_toks = 0
+        saw_stream_prompt = False
+        saw_stream_comp = False
         try:
             async for mode, data in self.agent.astream(
                 payload,
@@ -321,11 +384,19 @@ class LangChainBackend(AgentBackend):
                     chunk, meta = data
                     if (
                         isinstance(chunk, AIMessageChunk)
-                        and isinstance(chunk.content, str)
-                        and chunk.content
                         and meta.get("langgraph_node") == "model"
                     ):
-                        yield Event(type=EventType.TOKEN, data={"text": chunk.content})
+                        c_in, c_out = extract_usage_tokens(chunk)
+                        if c_in is not None:
+                            stream_prompt_toks += c_in
+                            saw_stream_prompt = True
+                        if c_out is not None:
+                            stream_comp_toks += c_out
+                            saw_stream_comp = True
+                        if isinstance(chunk.content, str) and chunk.content:
+                            yield Event(
+                                type=EventType.TOKEN, data={"text": chunk.content}
+                            )
                     continue
                 for node, update in data.items():
                     if node == "__interrupt__":
@@ -344,28 +415,13 @@ class LangChainBackend(AgentBackend):
                         else []
                     ):
                         if isinstance(msg, AIMessage) and node == "model":
-                            if active_turn.trace is not None:
-                                usage = getattr(msg, "usage_metadata", None)
-                                ptoks = (
-                                    usage.get("input_tokens")
-                                    if isinstance(usage, dict)
-                                    else None
-                                )
-                                if ptoks is None:
-                                    rmeta = getattr(msg, "response_metadata", None)
-                                    if isinstance(rmeta, dict):
-                                        tusage = rmeta.get("token_usage") or rmeta.get(
-                                            "usage"
-                                        )
-                                        if isinstance(tusage, dict):
-                                            ptoks = tusage.get(
-                                                "prompt_tokens"
-                                            ) or tusage.get("input_tokens")
-                                if (
-                                    ptoks is not None
-                                    and "prompt_tokens" not in active_turn.trace.meta
-                                ):
-                                    active_turn.trace.meta["prompt_tokens"] = int(ptoks)
+                            u_in, u_out = extract_usage_tokens(msg)
+                            if u_in is not None:
+                                upd_prompt_toks += u_in
+                                saw_upd_prompt = True
+                            if u_out is not None:
+                                upd_comp_toks += u_out
+                                saw_upd_comp = True
                             final_text = (
                                 msg.content
                                 if isinstance(msg.content, str)
@@ -406,6 +462,27 @@ class LangChainBackend(AgentBackend):
             )
             return
         finally:
+            if active_turn.trace is not None:
+                if saw_upd_prompt:
+                    active_turn.trace.meta["prompt_tokens"] = (
+                        int(active_turn.trace.meta.get("prompt_tokens", 0))
+                        + upd_prompt_toks
+                    )
+                elif saw_stream_prompt:
+                    active_turn.trace.meta["prompt_tokens"] = (
+                        int(active_turn.trace.meta.get("prompt_tokens", 0))
+                        + stream_prompt_toks
+                    )
+                if saw_upd_comp:
+                    active_turn.trace.meta["completion_tokens"] = (
+                        int(active_turn.trace.meta.get("completion_tokens", 0))
+                        + upd_comp_toks
+                    )
+                elif saw_stream_comp:
+                    active_turn.trace.meta["completion_tokens"] = (
+                        int(active_turn.trace.meta.get("completion_tokens", 0))
+                        + stream_comp_toks
+                    )
             current_turn_var.reset(token)
             if not asked:
                 self._turns.pop(turn_id, None)

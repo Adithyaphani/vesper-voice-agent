@@ -140,6 +140,7 @@ def test_build_turn_record_tier3_agent_excludes_prompt_wait():
         "agent_total_ms": 1810,  # (8010 - 1200) - 5000
         "num_tools": 42,
         "prompt_tokens": 3150,
+        "completion_tokens": None,
     }
 
 

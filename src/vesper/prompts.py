@@ -140,6 +140,11 @@ class Prompts:
         self._vocab = load_prompt_vocab(vocab_path)
         self._listen_reply = listen_reply
         self._active: PendingPrompt | None = None
+        self._turn_wait_ms: dict[str, int] = {}
+
+    def pop_wait_ms(self, turn_id: str) -> int:
+        """Return and clear accumulated prompt wait time (ms) for `turn_id`."""
+        return self._turn_wait_ms.pop(turn_id, 0)
 
     @property
     def active(self) -> PendingPrompt | None:
@@ -205,6 +210,7 @@ class Prompts:
 
         # Pause the handler timeout clock while waiting on the human.
         loop = asyncio.get_running_loop()
+        wait_t0 = loop.time()
         left: float | None = None
         if timeout_cm is not None:
             when = timeout_cm.when()
@@ -234,6 +240,8 @@ class Prompts:
             outcome = "cancelled"
             raise PromptAborted("turn cancelled") from None
         finally:
+            waited_ms = max(0, round((loop.time() - wait_t0) * 1000))
+            self._turn_wait_ms[turn_id] = self._turn_wait_ms.get(turn_id, 0) + waited_ms
             if voice_task is not None:
                 voice_task.cancel()
                 with contextlib.suppress(BaseException):

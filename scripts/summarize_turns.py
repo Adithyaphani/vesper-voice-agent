@@ -265,6 +265,34 @@ def render_report(
             )
         )
 
+    # 5. Sarvam socket_connected_s summary (if present)
+    sock_rows = [r for r in rows if r.get("socket_connected_s") is not None]
+    if sock_rows:
+        total_s = sum(float(r["socket_connected_s"]) for r in sock_rows)
+        local_s = sum(
+            float(r["socket_connected_s"])
+            for r in sock_rows
+            if r.get("stt_outcome") == "local_hit" or r.get("path") == "local_vosk"
+        )
+        local_share = (100.0 * local_s / total_s) if total_s > 0 else 0.0
+        lines.append("\n### Sarvam Socket Connected Time")
+        lines.append(
+            f"total={total_s:.2f} s · local_hit_share={local_s:.2f}/{total_s:.2f} s ({local_share:.1f}%)"
+        )
+        by_out: dict[str, list[float]] = defaultdict(list)
+        for r in sock_rows:
+            key = str(r.get("stt_outcome") or r.get("path") or "unknown")
+            by_out[key].append(float(r["socket_connected_s"]))
+        lines.append("| Outcome | n | Total (s) | p50 (s) | p95 (s) |")
+        lines.append("| --- | ---: | ---: | ---: | ---: |")
+        for k in sorted(by_out):
+            vals = by_out[k]
+            st = _stats(vals)
+            assert st is not None
+            lines.append(
+                f"| `{k}` | {st[0]} | {sum(vals):.2f} | {st[1]:.2f} | {st[2]:.2f} |"
+            )
+
     return "\n".join(lines)
 
 

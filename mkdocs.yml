@@ -59,11 +59,9 @@ nav:
       - Router Tiers & Fall-Through: architecture/router-tiers.md
   - API Reference: reference/
   - Design & Planning:
-      - Design v2.0.6: Jarvis_Voice_Assistant___Design_v2_0_6.md
-      - Implementation Plan v2.0.6: Jarvis_Voice_Assistant___Implementation_Plan_v2_0_6.md
-      - Phase 2 Guide v2.0.6: Jarvis_Voice_Assistant___Phase_2_Guide_v2_0_6.md
-      - Phase 1 Guide v2.0.4: Jarvis_Voice_Assistant___Phase_1_Guide_v2_0_4.md
-      - Phase 1 Step 7 (Agent Backend): Jarvis_Voice_Assistant___Phase_1_Step_7_Agent_Backend_v1_2.md
+      - Design v2.0.7: Jarvis_Voice_Assistant___Design_v2_0_7.md
+      - Implementation Plan v2.0.7: Jarvis_Voice_Assistant___Implementation_Plan_v2_0_7.md
+      - Phase 3 Guide v2.0.7: Jarvis_Voice_Assistant___Phase_3_Guide_v2_0_7.md
       - Phase 0 Report: phase0-report.md
       - Phase 1 Report: phase1-report.md
       - Setup: setup.md

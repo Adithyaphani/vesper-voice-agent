@@ -69,6 +69,7 @@ from ..index.base import Entity, stable_path_id
 from ..index.store import EntityStore
 from .ctx import HandlerContext
 from .dispatcher import Dispatcher
+from .files_list import register_files_list_handler
 from .proc import Runner, launch_detached, run_cmd
 from .registry import Handler, Registry
 from .result import Inverse, Result
@@ -765,6 +766,7 @@ def register_file_handlers(
             run=files_search,
         )
     )
+    register_files_list_handler(registry, store, working_set, cfg)
     registry.register(
         Handler(
             id="files.open",

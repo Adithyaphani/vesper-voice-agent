@@ -73,3 +73,31 @@ Dataset (gitignored under `fixtures/audio/speaker_eval/`):
 ## Explicit Security Limitation (Anti-Spoofing)
 
 **A recording of your voice played back over a speaker is NOT stopped by this verification check.** Speaker embeddings measure vocal-tract similarity, not liveness or replay artifacts. This check is designed solely to reduce accidental destructive actions triggered by TV/video audio or another person in the room, and **never replaces explicit destructive confirmation**.
+
+---
+
+## Addendum, 2026-12-21 (Phase 3 Step 1: Quiet-Clip False Rejects & Second-Person Gap)
+
+### False-Reject Count at Threshold `0.45` on `50cm-quiet` (`n = 59`)
+
+Measured directly with `3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx` enrolled on the 10 fresh clips in `fixtures/audio/speaker_eval/enroll/` and scored against all 59 `50cm-quiet` clips in `fixtures/audio/thomas/` (recorded a month earlier at `-38 dBFS`, many being 1-word commands padded with ~3 s silence):
+
+- **False rejects (`score < 0.45`):** **`10 / 59` (`16.9%`)**
+- **Min / Median / Max:** **`0.1383` / `0.5604` / `0.7863`**
+
+| Score | Duration | Clip |
+| ---: | ---: | --- |
+| `0.1383` | `4.00 s` | `media-05.wav` |
+| `0.1844` | `4.00 s` | `media-02.wav` |
+| `0.2336` | `4.00 s` | `media-01.wav` |
+| `0.2617` | `4.00 s` | `file-05.wav` |
+| `0.2856` | `4.00 s` | `web-05.wav` |
+| `0.3949` | `4.00 s` | `tel-08.wav` |
+| `0.4008` | `4.00 s` | `media-04.wav` |
+| `0.4059` | `4.00 s` | `media-03.wav` |
+| `0.4110` | `4.00 s` | `file-07.wav` |
+| `0.4446` | `4.00 s` | `file-06.wav` |
+
+### Second-Person Test Gap
+
+**No second-person test on the same microphone has been done.** All 65 negative clips in the calibration above are either Creative-Commons read speech (`LibriSpeech test-clean`, `sherpa-onnx sr-data`) or TV/YouTube audio played back into the mic. Before turning `[features].speaker_verify` on by default, test a real second person speaking into the same microphone in the same room.

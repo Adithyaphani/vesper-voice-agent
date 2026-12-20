@@ -11,6 +11,19 @@
     query: {type: text}
   semantic: true
 
+- id: files.list
+  handler: files.list
+  risk: safe
+  examples:
+    - "what's in {folder_id}"
+    - "what is in {folder_id}"
+    - "list [the] files in {folder_id}"
+    - "show [the] files in {folder_id}"
+    - "list recent files in {folder_id}"
+  slots:
+    folder_id: {type: folder}
+  semantic: false
+
 - id: files.open
   handler: files.open
   risk: safe

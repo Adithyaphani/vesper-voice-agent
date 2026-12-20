@@ -606,6 +606,7 @@ class RouterEvalBackend:
                 side_effects=side_effects,
                 jobs=jobs_out,
                 prefs=prefs_out,
+                last_input_text=llm.last_input_text(),
             )
         finally:
             await db.close()

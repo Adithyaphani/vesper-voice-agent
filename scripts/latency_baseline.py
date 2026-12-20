@@ -62,6 +62,8 @@ AGENT_STAGES = (
     "stream",
     "wrap_up",
     "agent_total",
+    "agent_total_raw",
+    "prompt_wait_ms",
 )
 ROUTER_STAGES = (
     "route",
@@ -74,7 +76,7 @@ HUMAN_VOICE_STAGES = (
 )
 HUMAN_ASK_STAGES = ("reply_wait",)
 
-INFO_STAGES = frozenset({"wait_to_speak", "speech_len", "reply_wait"})
+INFO_STAGES = frozenset({"wait_to_speak", "speech_len", "reply_wait", "prompt_wait_ms"})
 
 
 def parse_iso_ts(raw: str) -> datetime:
@@ -199,10 +201,20 @@ def compute_durations(record: dict[str, Any]) -> dict[str, int | float | None]:
 
     raw_agent = _diff(m, "turn_end", "agent_start")
     if raw_agent is not None:
-        wait = reply_wait if (asked and reply_wait is not None) else 0
-        out["agent_total"] = raw_agent - wait
+        out["agent_total_raw"] = raw_agent
+        if "prompt_wait_ms" in meta:
+            pw = max(0, int(meta["prompt_wait_ms"] or 0))
+            if pw > 0:
+                out["prompt_wait_ms"] = pw
+            wait = pw
+        else:
+            wait = reply_wait if (asked and reply_wait is not None) else 0
+            if wait > 0:
+                out["prompt_wait_ms"] = wait
+        out["agent_total"] = max(0, raw_agent - wait)
     else:
         out["agent_total"] = None
+        out["agent_total_raw"] = None
 
     if "route_start" in m or "tool_start" in m:
         out["route"] = _diff(m, "route_end", "route_start")

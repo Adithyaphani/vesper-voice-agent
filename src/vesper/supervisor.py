@@ -74,6 +74,7 @@ class Supervisor:
         rest_state: Callable[[], State] | None = None,
         on_turn_done: Callable[[str, bool], None] | None = None,
         turn_logger: TurnLogger | None = None,
+        prompts: object | None = None,
     ):
         """Initialise the turn supervisor with `cfg`, `bus`, `state`, `backend`, and lifecycle hooks."""
         self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
@@ -82,6 +83,7 @@ class Supervisor:
         self._rest_state_fn = rest_state
         self._on_turn_done = on_turn_done
         self.turn_logger = turn_logger
+        self._prompts = prompts
         self.sessions = sessions or SessionIds(idle_s=cfg.session.idle_s)
         self._task: asyncio.Task | None = None
         self._reply: asyncio.Future[str] | None = None
@@ -198,6 +200,11 @@ class Supervisor:
             self.bus.emit(error(turn_id, "internal", recoverable=True))
         finally:
             self.sessions.touch()
+            prompt_wait_ms = await_total_ms
+            pop_fn = getattr(self._prompts, "pop_wait_ms", None)
+            if callable(pop_fn):
+                prompt_wait_ms += int(pop_fn(turn_id))
+            trace.meta["prompt_wait_ms"] = prompt_wait_ms
             if ask_count > 1:
                 trace.marks["await_total_ms"] = await_total_ms
             trace.mark("turn_end")

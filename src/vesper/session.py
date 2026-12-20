@@ -480,6 +480,16 @@ class Session:
                         else 0.0
                     ),
                     "outcome": outcome,
+                    "socket_connected_s": (
+                        trace.meta.get("socket_connected_s")
+                        if trace is not None
+                        else None
+                    ),
+                    "path": (
+                        trace.meta.get("stt_outcome") or trace.meta.get("path")
+                        if trace is not None
+                        else None
+                    ),
                 }
                 clip = wake_audio if self.cfg.wakeword.save_clips else None
                 self.wake_logger.submit(record, clip)

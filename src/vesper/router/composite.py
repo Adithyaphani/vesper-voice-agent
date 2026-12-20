@@ -39,6 +39,7 @@ References:
     - Design v2.0.6 (Router tiers), Phase 2 Guide v2.0.6 (§1, §9).
 """
 
+import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -50,6 +51,8 @@ from ..handlers.dispatcher import Dispatcher
 from ..prompts import Prompts
 from ..protocol import Event, EventType
 from .decision import RouteDecision
+
+log = logging.getLogger(__name__)
 
 
 class CompositeBackend:
@@ -130,6 +133,20 @@ class CompositeBackend:
             },
         )
         result = await self.dispatcher.call(dec.handler_id, dec.args, active_turn)
+        record_fn = getattr(self.agent, "record_router_turn", None)
+        if callable(record_fn):
+            handler = self.dispatcher.registry.get(dec.handler_id)
+            if handler is not None and handler.untrusted_output:
+                mem_summary = f"Ran {dec.handler_id} (output omitted: untrusted)."
+            else:
+                mem_summary = summarize(result.summary, limit=240)
+            try:
+                await record_fn(active_turn.session_id, user_text, mem_summary)
+            except Exception:
+                log.warning(
+                    "failed to record router turn in session memory",
+                    exc_info=True,
+                )
         yield Event(
             type=EventType.TOOL_FINISHED,
             data={

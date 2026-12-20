@@ -113,6 +113,7 @@ def test_duration_math_voice_typed_no_token_and_await_subtraction(tmp_path):
         "stream": 200,
         "wrap_up": 15,
         "agent_total": 1215,
+        "agent_total_raw": 1215,
     }
     assert by_id["p1"]["cue"] is None
     assert by_id["p1"]["ws_open"] == 90
@@ -351,12 +352,11 @@ async def test_supervisor_records_meta_tools_and_await_marks(tmp_path):
     rows = (tmp_path / "trace.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(rows) == 1
     row = json.loads(rows[0])
-    assert row["meta"] == {
-        "source": "typed",
-        "tools": ["search_files"],
-        "asked": True,
-        "outcome": "answer",
-    }
+    assert row["meta"]["source"] == "typed"
+    assert row["meta"]["tools"] == ["search_files"]
+    assert row["meta"]["asked"] is True
+    assert row["meta"]["outcome"] == "answer"
+    assert row["meta"]["prompt_wait_ms"] >= 0
     assert "ts" in row
     assert "await_start" in row and "await_end" in row
     assert row["await_end"] >= row["await_start"]

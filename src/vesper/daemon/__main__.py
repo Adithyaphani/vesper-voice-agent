@@ -400,6 +400,7 @@ def _build_stt(
                     ),
                     confidence_floor=cfg.stt.confidence_floor,
                     pace_factor=cfg.stt.replay_pace_factor,
+                    early_open=cfg.stt.early_open,
                     on_turn_active=grammar.set_in_turn,
                 )
             except Exception as exc:  # noqa: BLE001
@@ -644,6 +645,7 @@ async def main(cfg: Config | None = None) -> None:
             on_before_idle=lambda: drain(wake_q),
             sessions=sessions,
             turn_logger=turn_logger,
+            prompts=prompts,
         )
         stt = _build_stt(
             cfg,
