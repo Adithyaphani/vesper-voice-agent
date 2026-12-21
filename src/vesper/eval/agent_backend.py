@@ -44,19 +44,34 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from ..agent.adapters import tools_for_profile
 from ..agent.langchain_backend import LangChainBackend
+from ..backends.fake import FakeWindowManager
+from ..backends.kde.brightness import has_powerdevil_brightness, has_system_backlight
+from ..backends.select import select_backend
 from ..bus import EventBus
-from ..config import load_config
+from ..config import FilesConfig, load_config
 from ..db import Db
+from ..files.workingset import WorkingSet
 from ..handlers.audit import AuditLog
 from ..handlers.ctx import Turn
 from ..handlers.dispatcher import Dispatcher
+from ..handlers.files import register_file_handlers, register_undo_handler
 from ..handlers.placeholders import register_placeholders
 from ..handlers.registry import Registry
 from ..handlers.reminders import register_reminder_handlers
 from ..handlers.session import register_session_handlers
-from ..handlers.system.calc import register_calc_handlers
-from ..handlers.system.time import register_time_handlers
+from ..handlers.system import (
+    register_calc_handlers,
+    register_system_handlers,
+    register_time_handlers,
+)
 from ..handlers.undo import UndoLog
+from ..handlers.windows import register_window_handlers
+from ..index.apps import AppIndex
+from ..index.bookmarks import BookmarkIndex
+from ..index.files import FileIndex
+from ..index.music import MusicIndex
+from ..index.recents import RecentIndex
+from ..index.store import EntityStore
 from ..prompts import Prompts
 from ..protocol import EventType as T
 from ..protocol import State
@@ -81,23 +96,33 @@ async def collect(stream):
 class AgentEvalBackend:
     """Eval `Backend` running each `Case` in an isolated temporary `LangChainBackend`."""
 
-    def __init__(self, cfg=None):
-        """Initialise the backend with optional `Config` (defaults to `load_config()`)."""
+    def __init__(self, cfg=None, *, full_tools: bool = False):
+        """Initialise the backend with optional `Config` (defaults to `load_config()`).
+
+        When `full_tools=True`, registers the full core handler surface
+        (system, windows, files, undo, reminders, session, time, calc) instead
+        of the lightweight placeholder subset.
+        """
         self.cfg = cfg or load_config()
+        self.full_tools = full_tools
+        self.last_num_tools: int | None = None
 
     async def run_case(self, case: Case) -> TurnResult:
         """Run `case` in a fresh temporary directory and close all DB handles afterwards."""
         with tempfile.TemporaryDirectory() as tmp:
-            run = _CaseRun(self.cfg, case, Path(tmp))
+            run = _CaseRun(self.cfg, case, Path(tmp), full_tools=self.full_tools)
             try:
                 return await run.play()
             finally:
+                if run.backend is not None:
+                    self.last_num_tools = run.backend.num_tools
                 await run.close()
 
 
 class _CaseRun:
-    def __init__(self, cfg, case: Case, tmpdir: Path):
+    def __init__(self, cfg, case: Case, tmpdir: Path, *, full_tools: bool = False):
         self.cfg, self.case, self.tmpdir = cfg, case, tmpdir
+        self.full_tools = full_tools
         self.db_path = tmpdir / "agent.sqlite"
         self.vesper_db_path = tmpdir / "vesper.db"
         self.effects: list[str] = []
@@ -165,26 +190,94 @@ class _CaseRun:
         job_runner = JobRunner(
             self.job_store, bus, self.cfg.scheduler, notifier=_noop_notify
         )
+        undo = UndoLog(self.db, clock=clock)
         registry = Registry()
-        register_time_handlers(registry)
-        register_calc_handlers(registry)
-        register_placeholders(registry, effects=self.effects, skip_set_reminder=True)
-        register_reminder_handlers(
-            registry, self.prefs, self.job_store, job_runner, effects=self.effects
-        )
-        register_session_handlers(registry, self.sessions)
         self.dispatcher = Dispatcher(
             registry,
             prompts,
             bus,
             AuditLog(self.db, clock=clock),
-            UndoLog(self.db, clock=clock),
+            undo,
             clock=clock,
         )
+        register_time_handlers(registry)
+        register_calc_handlers(registry)
+        register_session_handlers(registry, self.sessions)
+        active_cfg = self.cfg
+        if self.full_tools:
+            docs = self.tmpdir / "Documents"
+            docs.mkdir(parents=True, exist_ok=True)
+            if self.case.id == "agent-multi-01":
+                (docs / "budget-2026.xlsx").write_text("budget 2026", encoding="utf-8")
+            active_cfg = self.cfg.model_copy(
+                update={
+                    "files": FilesConfig(
+                        allowed_roots=[str(docs)], deny_paths=[], deny_names=[]
+                    )
+                }
+            )
+            ws = WorkingSet()
+            recents = RecentIndex(
+                self.db,
+                roots=[str(docs)],
+                deny_paths=[],
+                deny_names=[],
+                xbel_path=self.tmpdir / "none",
+            )
+            store = EntityStore(
+                apps=AppIndex(app_dirs=[], desktop_override="KDE"),
+                files=FileIndex(
+                    self.db, roots=[str(docs)], deny_paths=[], deny_names=[]
+                ),
+                music=MusicIndex(
+                    music_dirs=[],
+                    video_dirs=[],
+                    allowed_roots=[str(docs)],
+                    deny_paths=[],
+                    deny_names=[],
+                ),
+                bookmarks=BookmarkIndex(enabled=False),
+                recents=recents,
+            )
+            await store.refresh_all(full=True)
+
+            async def _fake_runner(*_a, **_kw):
+                return 0, "", ""
+
+            backlight_ok = has_system_backlight() or has_powerdevil_brightness()
+            _desktop, backends = select_backend(
+                override=active_cfg.desktop.override,
+                env_desktop="KDE",
+                runner=_fake_runner,
+                has_backlight=backlight_ok,
+                windows=FakeWindowManager([]),
+            )
+            register_system_handlers(registry, backends, store, active_cfg)
+            register_window_handlers(registry, backends)
+            register_file_handlers(
+                registry,
+                store,
+                ws,
+                active_cfg,
+                backends,
+                trash_dir=self.tmpdir / "Trash",
+            )
+            register_undo_handler(registry, self.dispatcher, undo)
+            register_reminder_handlers(
+                registry, self.prefs, self.job_store, job_runner, effects=self.effects
+            )
+            registry.apply_backend(backends)
+        else:
+            register_placeholders(
+                registry, effects=self.effects, skip_set_reminder=True
+            )
+            register_reminder_handlers(
+                registry, self.prefs, self.job_store, job_runner, effects=self.effects
+            )
         tools = tools_for_profile(registry, self.dispatcher, "core")
 
         self.backend = LangChainBackend(
-            self.cfg,
+            active_cfg,
             tools,
             saver,
             llm=self.llm,

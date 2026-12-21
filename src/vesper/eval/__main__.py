@@ -63,11 +63,37 @@ def main() -> int:
     run = sub.add_parser("run")
     run.add_argument("--suite", default=None, help="tag to select, e.g. smoke")
     run.add_argument("--backend", default="none", choices=BACKENDS)
+    run.add_argument(
+        "--full-tools",
+        action="store_true",
+        help="use the full live core handler surface on langchain backend",
+    )
+    run.add_argument(
+        "--ids",
+        default=None,
+        help="comma-separated case IDs to run (in addition to --suite)",
+    )
     args = ap.parse_args()
 
-    results = asyncio.run(
-        run_suite(load_cases(CASES), BACKENDS[args.backend](), args.suite)
+    cases = load_cases(CASES)
+    if args.ids:
+        want = [cid.strip() for cid in args.ids.split(",") if cid.strip()]
+        by_id = {c.id: c for c in cases}
+        missing = [cid for cid in want if cid not in by_id]
+        if missing:
+            print(f"unknown case ids: {', '.join(missing)}", file=sys.stderr)
+            return 2
+        cases = [by_id[cid] for cid in want]
+
+    backend_cls = BACKENDS[args.backend]
+    backend = (
+        backend_cls(full_tools=True)
+        if args.full_tools and args.backend == "langchain"
+        else backend_cls()
     )
+    results = asyncio.run(run_suite(cases, backend, args.suite))
+    if args.full_tools and getattr(backend, "last_num_tools", None) is not None:
+        print(f"visible_tools={backend.last_num_tools}")
     by_status = Counter(status for _, status, _ in results)
     for case, status, note in results:
         line = format_result(case, status, note)

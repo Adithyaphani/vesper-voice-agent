@@ -159,3 +159,18 @@ def test_answer_non_empty_expectation():
     assert check(c, TurnResult(answer="Reminder saved")) == []
     assert check(c, TurnResult(answer="   "))
     assert check(c, TurnResult(answer=None))
+
+
+async def test_agent_eval_backend_full_tools_flag():
+    from vesper.eval.agent_backend import AgentEvalBackend
+
+    assert AgentEvalBackend().full_tools is False
+    b = AgentEvalBackend(full_tools=True)
+    assert b.full_tools is True
+    c = make_case(
+        context={"model_script": ["say:ok"]},
+        expect={"answer_non_empty": True, "final_state": "IDLE"},
+    )
+    res = await b.run_case(c)
+    assert res.answer == "ok"
+    assert b.last_num_tools is not None and b.last_num_tools >= 55

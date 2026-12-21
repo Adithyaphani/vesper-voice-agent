@@ -1,5 +1,5 @@
 .RECIPEPREFIX := >
-.PHONY: test eval eval-mechanics eval-router eval-audio eval-agent lint fmt docs docs-serve docs-check
+.PHONY: test eval eval-mechanics eval-router eval-audio eval-agent eval-ask-full lint fmt docs docs-serve docs-check
 
 test:
 > uv run pytest -q
@@ -21,6 +21,9 @@ eval-audio:
 eval-agent:
 > uv run python -m vesper.eval run --suite mechanics --backend langchain
 > uv run python -m vesper.eval run --suite behaviour --backend langchain
+
+eval-ask-full:
+> uv run python -m vesper.eval run --backend langchain --full-tools --ids hitl-ask-when-missing-01,hitl-no-ask-when-inferable-01,hitl-no-ask-when-inferable-02,agent-multi-01
 
 lint: docs-check
 > uv run ruff check .
