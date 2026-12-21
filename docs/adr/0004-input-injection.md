@@ -40,7 +40,7 @@ Measured with `spikes/input_injection.py` running `wdotool -v type hello` (defau
 
 | Route | Required Permissions | What It Opens Up for Other Programs | Verdict |
 | --- | --- | --- | --- |
-| **`wdotool` (`libei` + RemoteDesktop portal)** | Standard unprivileged user session + one-time interactive KDE RemoteDesktop consent; `restore_token` stored `0600` at `~/.local/state/wdotool/portal.token` | **NOT scoped against other processes running as the same user:** any process under the user's UID can read `0600` `~/.local/state/wdotool/portal.token` and potentially reuse it. It does remain visible and revocable in Plasma Settings and inside KWin's Wayland focus boundaries; Vesper's dispatcher rules are the protection | **Selected (GO)** |
+| **`wdotool` (`libei` + RemoteDesktop portal)** | Standard unprivileged user session + one-time interactive KDE RemoteDesktop consent; `restore_token` stored `0600` at `~/.local/state/wdotool/portal.token` | **NOT scoped to `wdotool` (verified 2026-12-21):** an unrelated `python3` process running as the same user read `~/.local/state/wdotool/portal.token`, passed it to `org.freedesktop.portal.RemoteDesktop`, received `Start() -> resp=0, devices=3` with **no consent dialog**, and obtained a live EIS file descriptor from `ConnectToEIS()`. It remains visible and revocable in Plasma Settings and inside KWin's Wayland focus boundaries; Vesper's dispatcher rules are the real protection | **Selected (GO)** |
 | **`ydotool` (`/dev/uinput`)** | `ydotoold` daemon + read/write on `/dev/uinput` (either `uaccess` seat ACL — observed on Kubuntu 26.04 as `user:saisivakesh:rw-` — or a custom `udev` rule / `input` group) | Any process running as the user (or in `input`/`uinput` group) can synthesize arbitrary kernel-level HID events bypassing Wayland compositor isolation, screen-lock boundaries, and portal visibility; adding `input` group also allows reading raw `/dev/input/event*` (keylogging) | **Skipped / Not needed** |
 
 ---
@@ -58,7 +58,14 @@ Before enabling `features.input_injection` or implementing dictation/shortcuts i
 
 ---
 
-## Addendum, 2026-12-21 (Phase 3 Step 1, token-reuse check status)
+## Token-Reuse Verification (2026-12-21, Plasma 6 Wayland)
 
-- **Dev PC check (CachyOS):** `wdotool` is not installed and `~/.local/state/wdotool/portal.token` does not exist on the Dev PC, so the live cross-process token-reuse test could **not** be run here. It remains a required **laptop session** check on Kubuntu 26.04 / Plasma 6 Wayland (where `wdotool` and `portal.token` live).
-- **Wording correction:** The earlier permissions table called the `0600` portal token *"scoped"*. In Unix discretionary access control, `0600` only blocks other users — any process running as the same user can read the token file. Until the laptop test proves Plasma's portal rejects reuse by another client, treat the token as readable and reusable by any process you run, and rely on the dispatcher safeguards above.
+Tested live on CachyOS / KDE Plasma 6 Wayland with `wdotool 0.5.3` and `~/.local/state/wdotool/portal.token` (`0600`, 152 bytes):
+
+- **Method:** A separate, independent `python3` process (`dbus_fast`) running as the same user read `token` from `~/.local/state/wdotool/portal.token` and called `org.freedesktop.portal.RemoteDesktop` (`CreateSession` → `SelectDevices(types=3, restore_token=token, persist_mode=2)` → `Start` → `ConnectToEIS`), closing the EIS fd and session immediately without injecting any keystrokes.
+- **Result:**
+  - `CreateSession`: `resp = 0`
+  - `SelectDevices`: `resp = 0`
+  - `Start`: **`resp = 0`**, `devices = 3` (Keyboard + Pointer), **`token_rotated = True`**, with **no interactive consent dialog**.
+  - `ConnectToEIS`: **`METHOD_RETURN` with `1` live EIS file descriptor**.
+- **Conclusion:** `~/.local/state/wdotool/portal.token` is **not scoped to `wdotool`**. Any unsandboxed process running under the user's UID can read and reuse the token to inject input silently. Vesper's dispatcher rules (flag gate, focused-window display, terminal/password-field block, no implicit Enter, newline→space, non-layout→clipboard) are the enforcement layer.
