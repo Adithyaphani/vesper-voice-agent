@@ -397,3 +397,53 @@ async def test_laptop_live_read_only_system_checks():
     )
     with contextlib.suppress(AssertionError):
         assert rc2 == 0
+
+
+def test_build_kde_backends_uses_powerdevil_when_sysfs_backlight_missing(monkeypatch):
+    """External DDC/CI monitors via PowerDevil enable KdeBrightness even without /sys/class/backlight."""
+    import vesper.backends.kde as kde_mod
+
+    monkeypatch.setattr(kde_mod, "has_system_backlight", lambda: False)
+    monkeypatch.setattr(kde_mod, "has_powerdevil_brightness", lambda: True)
+
+    b_auto = kde_mod.build_kde_backends(check_bins=True)
+    assert isinstance(b_auto.brightness, kde_mod.KdeBrightness)
+
+    # Explicit has_backlight=False override still disables brightness.
+    b_off = kde_mod.build_kde_backends(has_backlight=False, check_bins=True)
+    assert b_off.brightness is None
+
+    # When both sysfs and PowerDevil are absent, brightness stays None.
+    monkeypatch.setattr(kde_mod, "has_powerdevil_brightness", lambda: False)
+    b_none = kde_mod.build_kde_backends(check_bins=True)
+    assert b_none.brightness is None
+
+
+def test_has_powerdevil_brightness_parses_busctl_output(monkeypatch):
+    """`has_powerdevil_brightness()` requires busctl rc=0 and a positive int max."""
+    import subprocess
+
+    from vesper.backends.kde import brightness as br_mod
+
+    monkeypatch.setattr(br_mod.shutil, "which", lambda _name: "/usr/bin/busctl")
+
+    def _ok(*_a, **_kw):
+        return subprocess.CompletedProcess([], 0, stdout="i 10000\n", stderr="")
+
+    def _zero(*_a, **_kw):
+        return subprocess.CompletedProcess([], 0, stdout="i 0\n", stderr="")
+
+    def _fail(*_a, **_kw):
+        return subprocess.CompletedProcess([], 1, stdout="", stderr="err")
+
+    monkeypatch.setattr(br_mod.subprocess, "run", _ok)
+    assert br_mod.has_powerdevil_brightness() is True
+
+    monkeypatch.setattr(br_mod.subprocess, "run", _zero)
+    assert br_mod.has_powerdevil_brightness() is False
+
+    monkeypatch.setattr(br_mod.subprocess, "run", _fail)
+    assert br_mod.has_powerdevil_brightness() is False
+
+    monkeypatch.setattr(br_mod.shutil, "which", lambda _name: None)
+    assert br_mod.has_powerdevil_brightness() is False

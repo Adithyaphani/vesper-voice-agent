@@ -9,8 +9,8 @@ Boundaries:
       out completely.
 
 Feature flags:
-    - Populated in `build_kde_backends()` only when `has_system_backlight()`
-      is `True` (or overridden).
+    - Populated in `build_kde_backends()` when `has_system_backlight()` or
+      `has_powerdevil_brightness()` is `True` (or `has_backlight=True`).
 
 Concurrency:
     - Async CLI (`brightnessctl`) and `dbus_fast` session-bus calls on the
@@ -33,6 +33,7 @@ References:
 
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 from ...handlers.proc import Runner, run_cmd
@@ -47,6 +48,37 @@ def has_system_backlight() -> bool:
     """Return `True` if `/sys/class/backlight` exists and contains at least one device."""
     bl = Path("/sys/class/backlight")
     return bl.is_dir() and any(bl.iterdir())
+
+
+def has_powerdevil_brightness() -> bool:
+    """Return `True` if KDE PowerDevil exposes a working `BrightnessControl` D-Bus action."""
+    if shutil.which("busctl") is None:
+        return False
+    try:
+        res = subprocess.run(
+            [
+                "busctl",
+                "--user",
+                "--timeout=1",
+                "call",
+                _POWERDEVIL_DEST,
+                _BRIGHTNESS_PATH,
+                _BRIGHTNESS_IFACE,
+                "brightnessMax",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=1.5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if res.returncode != 0:
+        return False
+    parts = res.stdout.strip().split()
+    return (
+        len(parts) >= 2 and parts[0] == "i" and parts[1].isdigit() and int(parts[1]) > 0
+    )
 
 
 class KdeBrightness:

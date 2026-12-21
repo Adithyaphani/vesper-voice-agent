@@ -11,8 +11,9 @@ Boundaries:
 
 Feature flags:
     - Selected when `detect_desktop()` resolves `"kde"` or `"plasma"`.
-      `brightness` is populated only when `/sys/class/backlight` is non-empty
-      (or `has_backlight=True`).
+      `brightness` is populated when `/sys/class/backlight` is non-empty,
+      when KDE PowerDevil exposes `BrightnessControl` over D-Bus (e.g.
+      external DDC/CI monitors), or when `has_backlight=True`.
 
 Concurrency:
     - Factory is synchronous; all constructed adapters are async.
@@ -37,7 +38,11 @@ from ...handlers.proc import Runner, run_cmd
 from ..base import Backends, WindowManager
 from .apps import XdgAppLauncher
 from .audio import WpctlAudio
-from .brightness import KdeBrightness, has_system_backlight
+from .brightness import (
+    KdeBrightness,
+    has_powerdevil_brightness,
+    has_system_backlight,
+)
 from .clip import WaylandClipboard
 from .media import MprisMedia
 from .net import NmBluezNetwork
@@ -54,10 +59,12 @@ def build_kde_backends(
     check_bins: bool | None = None,
 ) -> Backends:
     """Build the KDE Plasma 6 `Backends` bundle with optional test overrides."""
-    backlight_ok = (
-        has_backlight if has_backlight is not None else has_system_backlight()
-    )
     probe = (runner is run_cmd) if check_bins is None else check_bins
+    backlight_ok = (
+        has_backlight
+        if has_backlight is not None
+        else (has_system_backlight() or (probe and has_powerdevil_brightness()))
+    )
 
     def _has_any(*bins: str) -> bool:
         return (not probe) or any(shutil.which(b) is not None for b in bins)
