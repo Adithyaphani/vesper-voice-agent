@@ -70,3 +70,19 @@ Status remains **provisional** (until the laptop session checks model fit and la
 
 - **Tool budget:** Ask eval (`hitl-ask-when-missing-01`, `hitl-no-ask-when-inferable-01`, `-02`) passes **20/20** at **`55` tools** (also passed `10/10` on `hitl-ask-when-missing-01` at `58` tools). `[models.local].tool_budget = 55`. Note: `agent-multi-01` scored only **3/10** with the full real `reminder.create` handler list vs **10/10** on the 13-tool placeholder eval — worth diagnosing in Phase 3 Step 3.
 - **Context default kept at `65536`** (`[models.local].context = 65536`, `max_session_tokens = 45000` ≈ 69%). `100000` fits comfortably on the 64 GiB / 16 GiB Dev PC with small latency overhead (`+99 ms` warm, `+667 ms` at 27.5K tokens) and is already set in the local user unit `~/.config/systemd/user/llama-server.service`; final choice between `65536` and `100000` is deferred to you.
+
+## Addendum, 2026-12-21 (Phase 3 Step 1 Fixes: Warm 27K Cache, `58`-Tool Eval & Double-Confirm Root Cause)
+
+Status remains **provisional**.
+
+- **Systemd alignment:** Both `deploy/systemd/llama-server.service` and `~/.config/systemd/user/llama-server.service` now run Qwen4-35B-A3B with **`-c 65536`** (matching `[models.local].context = 65536`).
+- **Daemon temperature:** `Config().llm.temperature` code default is `0.2`, while `~/.config/vesper/config.toml` explicitly overrides `temperature = 1.0`, so `load_config().llm.temperature` is **`1.0`**. All three ask/no-ask evals pass **20/20** at both `0.2` and `1.0` with **`58`** live visible tools (57 core handlers with PowerDevil DDC/CI brightness enabled + `ask_user`).
+- **Warm 27K-token prompt cache (`-c 65536`, identical prefix called twice on one session):**
+  - Cold: **`ttft = 19,098 ms`**, `total = 19,141 ms`, `prompt_tokens = 27,691`, `completion_tokens = 23`
+  - Warm: **`ttft = 756 ms`**, `total = 799 ms`, `prompt_tokens = 27,732`, `completion_tokens = 16` (**25.3× faster** TTFT)
+- **`agent-multi-01` diagnosis (`58` full tools vs `3` reduced tools):** Tool count is **not** the cause. Every single failure (`19/19` across 40 traced runs) occurred when the model ran `search_files` (`untrusted_output=True`) first, setting `turn.saw_untrusted = True`, and then called `set_reminder`: `Dispatcher` confirmed first (consuming the fixture's single `"yes"`), and `reminder_create` (`src/vesper/handlers/reminders.py:192`) called `ctx.confirm()` a second time and returned `"Reminder not confirmed."`.
+  - `temp=1.0`, 58 tools: `7/10` (3/3 fails = `Reminder not confirmed.`, 1 retry → `ask_user`)
+  - `temp=1.0`, 3 tools: `1/10` (9/9 fails = `Reminder not confirmed.`, 2 → `ask_user`)
+  - `temp=0.2`, 58 tools: `5/10` (5/5 fails = `Reminder not confirmed.`, 1 → `ask_user`)
+  - `temp=0.2`, 3 tools: `8/10` (2/2 fails = `Reminder not confirmed.`, 0 → `ask_user`)
+- **`make eval-ask-full` (`visible_tools=58`):** `hitl-ask-when-missing-01` `10/10`, `hitl-no-ask-when-inferable-01` `5/5`, `hitl-no-ask-when-inferable-02` `5/5`, `agent-multi-01` `FAIL` (forbidden `ask_user` in run 4 after double-confirm rejection). `[models.local].tool_budget` therefore remains **`55`** until the double-confirmation interaction is resolved and `make eval-ask-full` passes.
