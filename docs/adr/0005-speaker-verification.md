@@ -10,9 +10,11 @@
 ## Decision
 
 1. **Selected model — GO:** **`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`** (3D-Speaker CAM++, Apache 2.0 code & weights, 29.60 MB, 512-dim embedding), running locally via ONNX Runtime with `src/vesper/ort.py` (`ort_options()`: `intra_op=1`, `inter_op=1`, `allow_spinning="0"`).
-2. **Calibrated operating threshold:** **`[speaker].threshold = 0.45`** cosine similarity (updated from provisional `0.55`), giving:
-   - **0.00% EER** and **0.00% FRR @ 1% FAR** on fresh 3.5 s voice recordings (`pos_min = 0.7497`, `neg_max = 0.2703`, TV mic `max = 0.0471` — **+0.48 separation margin**, well inside the Go criterion of **FRR @ 1% FAR ≤ 5%**).
-   - **0.00% FAR** across all 65 negative clips (60 Creative-Commons multi-speaker clips across 15+ speakers + 5 real mic-recorded TV/YouTube clips) AND **0.00% FRR** on cross-session 150 cm far-field + fan recordings (`min = 0.5013`).
+2. **Calibrated operating threshold:** **`[speaker].threshold = 0.45`** cosine similarity (updated from provisional `0.55`; unchanged by this addendum), giving:
+   - **0.00% EER** and **0.00% FRR @ 1% FAR** on the **fresh 3.5 s voice recordings** (`n=10`, `pos_min = 0.7497`, `neg_max = 0.2703`, TV mic `max = 0.0471` — **+0.48 separation margin**, inside the Go criterion of **FRR @ 1% FAR ≤ 5%**).
+   - **0.00% FRR** on the **cross-session 150 cm far-field + fan recordings** (`n=8`, `min = 0.5013`). **This `0.00% FRR` claim applies only to the fresh (`n=10`) and far-field (`n=8`) sets.**
+   - **Cross-session `50cm-quiet` (`n=59`, recorded a month earlier at `-38 dBFS`, many 1-word commands padded with ~3 s silence):** **`10/59` (`16.95%`) false rejects** at `0.45` (`min = 0.1383`, `med = 0.5604`, `max = 0.7863`).
+   - **0.00% FAR** across all 65 negative clips (60 Creative-Commons multi-speaker clips across 15+ speakers + 5 real mic-recorded TV/YouTube clips; `max = 0.2703`). No second-person test on the same microphone has been done.
 3. **Feature flag stays `false` in Phase 2:**
    - `src/vesper/audio/speaker.py` (`SpeakerVerifier`, pure-NumPy Kaldi-compatible 80-dim Fbank extractor, `0600` averaged-embedding voiceprint storage).
    - `src/vesper/handlers/dispatcher.py` calls `verify_speaker(turn)` on `risk == "destructive"` handlers **only** when `features.speaker_verify` is `true` (default `false`; zero model load and zero behaviour change when off).
@@ -46,12 +48,16 @@ Dataset (gitignored under `fixtures/audio/speaker_eval/`):
 
 ### Threshold Operating Curve for CAM++
 
-| Threshold | Fresh Self FRR (`n=10`) | Cross-Session `150cm-fan` FRR (`n=8`) | All Negatives FAR (`n=65`, CC + TV) |
-| ---: | ---: | ---: | ---: |
-| `0.40` | 0.0% | 0.0% | 0.0% |
-| **`0.45` (selected)** | **0.0%** | **0.0%** | **0.0%** |
-| `0.50` | 0.0% | 0.0% | 0.0% |
-| `0.55` | 0.0% | 12.5% | 0.0% |
+| Threshold | Fresh Self FRR (`n=10`) | Cross-Session `50cm-quiet` FRR (`n=59`) | Cross-Session `150cm-fan` FRR (`n=8`) | All Negatives FAR (`n=65`, CC + TV) |
+| ---: | ---: | ---: | ---: | ---: |
+| `0.30` | `0/10` (0.00%) | `5/59` (8.47%) | `0/8` (0.00%) | `0/65` (0.00%) |
+| `0.35` | `0/10` (0.00%) | `5/59` (8.47%) | `0/8` (0.00%) | `0/65` (0.00%) |
+| `0.40` | `0/10` (0.00%) | `6/59` (10.17%) | `0/8` (0.00%) | `0/65` (0.00%) |
+| **`0.45` (selected)** | **`0/10` (0.00%)** | **`10/59` (16.95%)** | **`0/8` (0.00%)** | **`0/65` (0.00%)** |
+| `0.50` | `0/10` (0.00%) | — | `0/8` (0.00%) | `0/65` (0.00%) |
+| `0.55` | `0/10` (0.00%) | — | `1/8` (12.50%) | `0/65` (0.00%) |
+
+> Note: Recomputed 2026-12-21 with `SpeakerVerifier` (`3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx`) enrolled on `fixtures/audio/speaker_eval/enroll/` (`n=10`): `pos` min/med/max = `0.7497`/`0.8405`/`0.8928`, `50cm-quiet` min/med/max = `0.1383`/`0.5604`/`0.7863`, `150cm-fan` min/med/max = `0.5013`/`0.6350`/`0.7245`, `neg` min/med/max = `-0.1485`/`0.0315`/`0.2703` (`CC` max `0.2703`, `TV` max `0.0471`). Top negative clip: `srdata-fangjun-sr-2-02.wav` (`0.2703`). `speaker.threshold` remains `0.45` and `features.speaker_verify` remains `false`.
 
 ### Why CAM++ Wins Decisively
 - **2.6×–2.8× faster** (`30.1 ms` p50 Dev PC / `52.5 ms` p50 laptop vs `83.2 ms` / `139.0 ms`).
