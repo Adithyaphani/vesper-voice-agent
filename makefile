@@ -7,7 +7,7 @@ test:
 > uv run python -m vesper.eval run --suite router --backend router
 
 eval:
-> uv run python -m vesper.eval run --suite smoke
+> uv run python -m vesper.eval run --suite smoke --backend langchain
 
 eval-mechanics:
 > uv run python -m vesper.eval run --suite mechanics --backend langchain
