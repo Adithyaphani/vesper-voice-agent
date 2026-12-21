@@ -165,7 +165,11 @@ class Dispatcher:
             confirm_s=self.confirm_s,
             select_s=self.select_s,
             ask_s=self.ask_s,
+            must_confirm=h.self_confirms,
         )
+        # No guard for parallel tool calls in one model turn: calls from one turn
+        # were written before the model saw sibling results, so they are not
+        # influenced by them.
         needs_confirm = h.risk == "destructive" or (
             turn.saw_untrusted and h.risk != "safe"
         )
@@ -174,7 +178,7 @@ class Dispatcher:
         try:
             async with asyncio.timeout(h.timeout_s) as cm:
                 ctx.bind_timeout(cm)
-                if needs_confirm:
+                if needs_confirm and not h.self_confirms:
                     text = (
                         h.describe(validated_args)
                         if h.describe
@@ -197,6 +201,13 @@ class Dispatcher:
         finally:
             if turn.trace is not None:
                 turn.trace.mark("tool_end")
+
+        if h.self_confirms and result.ok and not ctx.confirmed:
+            log.error(
+                "self-confirm violated",
+                extra={"data": {"tool": h.id, "turn_id": turn.id}},
+            )
+            return await self._refuse(turn, h, validated_args, "self-confirm violated")
 
         if h.untrusted_output:
             turn.saw_untrusted = True

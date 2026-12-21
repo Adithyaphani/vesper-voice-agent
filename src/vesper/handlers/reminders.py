@@ -189,6 +189,8 @@ def register_reminder_handlers(
         assert isinstance(outcome, Parsed)
         readback = format_readback(outcome.due_at)
         confirm_prompt = f"Reminder for {readback}: {clean_text}. Confirm?"
+        if ctx.turn.saw_untrusted:
+            confirm_prompt = f"Based on content I read: {confirm_prompt}"
         if not await ctx.confirm(confirm_prompt, risk="reversible"):
             return Result.error_("Reminder not confirmed.")
 
@@ -376,6 +378,7 @@ def register_reminder_handlers(
             risk="reversible",
             read_only=False,
             agent_visible=True,
+            self_confirms=True,
             model_name="set_reminder",
             description=(
                 "Create a reminder. Pass the user's own words for the time "

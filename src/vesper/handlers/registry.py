@@ -174,6 +174,10 @@ class Handler:
         describe: Optional sync/async callable `(args) -> str` producing the
             confirmation prompt text.
         needs: Required desktop adapter names checked by `apply_backend()`.
+        self_confirms: When `True`, the handler calls `ctx.confirm()` itself
+            (e.g. after parsing a human-readable readback), so `Dispatcher`
+            skips its own confirm prompt and fails closed if `run()` returns
+            `ok=True` without `ctx.confirmed`.
     """
 
     id: str  # "volume.up"; MCP later: "mcp.<server>.<tool>"
@@ -193,6 +197,7 @@ class Handler:
     model_name: str | None = None  # tool name the model sees; default = id "." -> "_"
     describe: Callable[[dict[str, Any]], str | Awaitable[str]] | None = None
     needs: tuple[str, ...] = ()  # required desktop adapter names (Step 5)
+    self_confirms: bool = False
 
 
 class Registry:

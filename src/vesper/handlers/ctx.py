@@ -79,6 +79,7 @@ class HandlerContext:
         confirm_s: float = 15.0,
         select_s: float = 15.0,
         ask_s: float = 15.0,
+        must_confirm: bool = False,
     ):
         """Initialise execution context with prompt timeout defaults (in seconds)."""
         self.turn = turn
@@ -89,6 +90,8 @@ class HandlerContext:
         self._confirm_s = confirm_s
         self._select_s = select_s
         self._ask_s = ask_s
+        self.must_confirm = must_confirm
+        self.confirmed = False
         self._timeout_cm: asyncio.Timeout | None = None
 
     def bind_timeout(self, cm: asyncio.Timeout) -> None:
@@ -120,7 +123,10 @@ class HandlerContext:
             risk=use_risk,
             timeout_cm=self._timeout_cm,
         )
-        return ans is True
+        ok = ans is True
+        if ok:
+            self.confirmed = True
+        return ok
 
     async def select(
         self,
