@@ -75,6 +75,7 @@ class Supervisor:
         on_turn_done: Callable[[str, bool], None] | None = None,
         turn_logger: TurnLogger | None = None,
         prompts: object | None = None,
+        mcp_host: object | None = None,
     ):
         """Initialise the turn supervisor with `cfg`, `bus`, `state`, `backend`, and lifecycle hooks."""
         self.cfg, self.bus, self.state, self.backend = cfg, bus, state, backend
@@ -84,6 +85,7 @@ class Supervisor:
         self._on_turn_done = on_turn_done
         self.turn_logger = turn_logger
         self._prompts = prompts
+        self._mcp_host = mcp_host
         self.sessions = sessions or SessionIds(idle_s=cfg.session.idle_s)
         self._task: asyncio.Task | None = None
         self._reply: asyncio.Future[str] | None = None
@@ -170,6 +172,10 @@ class Supervisor:
         await_total_ms = 0
         ask_count = 0
         try:
+            if self._mcp_host is not None and hasattr(
+                self._mcp_host, "set_session_active"
+            ):
+                self._mcp_host.set_session_active(True)
             async with asyncio.timeout(self.cfg.timeouts.turn_s):
                 self.state.set(State.THINKING, turn_id)
                 trace.mark("agent_start")
@@ -235,6 +241,11 @@ class Supervisor:
                     self.state.set(target, turn_id, reason="rest_state")
                 except Exception:  # noqa: BLE001
                     self.state.force_idle(turn_id)
+            if self._mcp_host is not None:
+                end_fn = getattr(self._mcp_host, "end_turn", None)
+                if callable(end_fn):
+                    with contextlib.suppress(Exception):
+                        await end_fn(turn)
             if self._on_turn_done is not None:
                 with contextlib.suppress(Exception):
                     self._on_turn_done(turn_id, got_answer)

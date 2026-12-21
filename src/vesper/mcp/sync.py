@@ -1,0 +1,184 @@
+"""Convert discovered MCP tools into `Handler` entries for `Registry.sync_mcp`.
+
+Layer:
+    MCP Host / Registry Sync. Enforces unreviewed MCP defaults (ignoring
+    server `readOnlyHint`), hides tools with undeclared url/path-like
+    arguments, and constructs permissive Pydantic argument models from MCP
+    JSON Schema.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable, Sequence
+from typing import Any
+
+from pydantic import BaseModel, Field, create_model
+
+from ..handlers.registry import Handler, Registry, _is_forbidden_agent_arg
+from ..handlers.result import Result
+from .config import McpConfig, ToolRule
+
+_JSON_TYPE_MAP: dict[str, type[Any]] = {
+    "string": str,
+    "integer": int,
+    "number": float,
+    "boolean": bool,
+    "array": list[Any],
+    "object": dict[str, Any],
+}
+
+
+def _tool_field(tool: Any, attr: str, default: Any = None) -> Any:
+    if isinstance(tool, dict):
+        return tool.get(attr, default)
+    return getattr(tool, attr, default)
+
+
+def _input_schema_for(tool: Any) -> dict[str, Any]:
+    schema = _tool_field(tool, "input_schema")
+    if schema is None:
+        schema = _tool_field(tool, "inputSchema")
+    return dict(schema) if isinstance(schema, dict) else {}
+
+
+def _build_args_model(model_name: str, schema: dict[str, Any]) -> type[BaseModel]:
+    props = (
+        schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    )
+    required = set(schema.get("required") or ())
+    fields: dict[str, tuple[Any, Any]] = {}
+    for prop_name, spec in props.items():
+        if not isinstance(spec, dict):
+            spec = {}
+        jtype = spec.get("type")
+        if isinstance(jtype, list):
+            non_null = [t for t in jtype if t != "null"]
+            py_type = _JSON_TYPE_MAP.get(non_null[0], Any) if non_null else Any
+        else:
+            py_type = _JSON_TYPE_MAP.get(jtype, Any)
+        desc = spec.get("description")
+        if prop_name in required:
+            fields[prop_name] = (
+                py_type,
+                Field(..., description=desc) if desc else ...,
+            )
+        else:
+            default = spec.get("default", None)
+            opt_type = py_type | None if default is None else py_type
+            fields[prop_name] = (
+                opt_type,
+                Field(default=default, description=desc) if desc else default,
+            )
+    return create_model(f"McpArgs_{model_name}", **fields)
+
+
+def _has_undeclared_sensitive_arg(
+    schema: dict[str, Any], rule: ToolRule | None
+) -> bool:
+    props = (
+        schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
+    )
+    declared = set(rule.args.keys()) if rule is not None else set()
+    for arg_name in props:
+        if arg_name in declared:
+            continue
+        if _is_forbidden_agent_arg(arg_name, Any):
+            return True
+    return False
+
+
+def build_mcp_handlers(
+    server_name: str,
+    tools: Sequence[Any],
+    cfg: McpConfig,
+    call_fn: Callable[[str, str, dict[str, Any], Any], Awaitable[Result]],
+) -> tuple[list[Handler], int]:
+    """Build `Handler` instances for discovered tools on `server_name`.
+
+    Returns `(handlers, unreviewed_count)`. Unreviewed tools always default to
+    `risk="destructive"`, `read_only=False`, `untrusted_output=True`, and
+    exclude `"background"`. Server `readOnlyHint` is intentionally ignored.
+    """
+    srv = cfg.servers[server_name]
+    default_mode = cfg.effective_tools_default(server_name)
+    timeout_s = cfg.effective_call_timeout_s(server_name)
+    handlers: list[Handler] = []
+    unreviewed = 0
+
+    for tool in tools:
+        tool_name = str(_tool_field(tool, "name", "")).strip()
+        if not tool_name:
+            continue
+        desc = str(_tool_field(tool, "description", "") or "")
+        schema = _input_schema_for(tool)
+        rule = cfg.tool_rule_for(server_name, tool_name)
+
+        hid = f"mcp.{server_name}.{tool_name}"
+        mname = (
+            rule.model_name
+            if rule is not None and rule.model_name
+            else hid.replace(".", "_")
+        )
+
+        if rule is None:
+            unreviewed += 1
+            risk = "destructive"
+            read_only = False
+            visible = default_mode == "confirm"
+            profiles = tuple(p for p in srv.profiles if p != "background")
+            untrusted_output = True
+        else:
+            risk = rule.risk
+            read_only = rule.read_only
+            visible = rule.visible
+            profiles = tuple(
+                rule.profiles if rule.profiles is not None else srv.profiles
+            )
+            untrusted_output = rule.untrusted_output
+
+        # Any tool with an undeclared url-like or path-like arg stays hidden until Step 3 rule declares it.
+        if _has_undeclared_sensitive_arg(schema, rule):
+            visible = False
+
+        args_model = _build_args_model(mname, schema)
+
+        async def _run(
+            ctx: Any,
+            _srv: str = server_name,
+            _tool: str = tool_name,
+            **kwargs: Any,
+        ) -> Result:
+            return await call_fn(_srv, _tool, kwargs, ctx.turn)
+
+        handlers.append(
+            Handler(
+                id=hid,
+                risk=risk,
+                read_only=read_only,
+                untrusted_output=untrusted_output,
+                source="mcp",
+                server=server_name,
+                tool_name=tool_name,
+                profiles=profiles,
+                agent_visible=visible,
+                model_name=mname,
+                description=desc,
+                args_model=args_model,
+                timeout_s=timeout_s,
+                run=_run,
+            )
+        )
+    return handlers, unreviewed
+
+
+def sync_mcp_tools(
+    registry: Registry,
+    server_name: str,
+    tools: Sequence[Any],
+    cfg: McpConfig,
+    call_fn: Callable[[str, str, dict[str, Any], Any], Awaitable[Result]],
+) -> tuple[list[Handler], int]:
+    """Build and register MCP handlers for `server_name` via `registry.sync_mcp()`."""
+    handlers, unreviewed = build_mcp_handlers(server_name, tools, cfg, call_fn)
+    registry.sync_mcp(server_name, handlers)
+    return handlers, unreviewed

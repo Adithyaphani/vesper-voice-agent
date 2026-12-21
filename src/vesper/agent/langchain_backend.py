@@ -222,6 +222,24 @@ class LangChainBackend(AgentBackend):
             middleware=middleware,
             checkpointer=checkpointer,
         )
+        self._llm_instance = llm if llm else None
+        self._middleware = middleware
+
+    def rebuild_tools(self, tools: Sequence[BaseTool]) -> int:
+        """Rebuild the agent graph with `tools` in stable order (`ask_user` first).
+
+        Call only at a session boundary so active `llama.cpp` prompt caches
+        are never invalidated mid-session.
+        """
+        self.num_tools = len(tools) + 1
+        self.agent = create_agent(
+            model=self._llm_instance if self._llm_instance else make_llm(self.cfg),
+            tools=[ask_user, *tools],
+            system_prompt=SYSTEM_PROMPT,
+            middleware=self._middleware,
+            checkpointer=self.checkpointer,
+        )
+        return self.num_tools
 
     # --- the AgentBackend interface ---------------
     async def run(

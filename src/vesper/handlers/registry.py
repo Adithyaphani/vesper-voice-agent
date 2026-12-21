@@ -315,6 +315,66 @@ class Registry:
             h for h in self._by_id.values() if profile in h.profiles and h.agent_visible
         ]
 
+    def remove_mcp_server(self, server_name: str) -> list[str]:
+        """Remove all handlers registered from MCP `server_name`."""
+        removed: list[str] = []
+        for hid, h in list(self._by_id.items()):
+            if h.source == "mcp" and h.server == server_name:
+                self._by_id.pop(hid, None)
+                mname = self.model_name(h)
+                if self._by_model_name.get(mname) is h:
+                    self._by_model_name.pop(mname, None)
+                removed.append(hid)
+        return removed
+
+    def sync_mcp(self, server_name: str, handlers: list[Handler]) -> list[str]:
+        """Atomically replace MCP handlers for `server_name`, preserving insertion order.
+
+        Validates every handler (name format, collisions, sensitive args) before
+        mutating the registry so a bad tool never leaves partial state.
+        """
+        old_ids = {
+            hid
+            for hid, h in self._by_id.items()
+            if h.source == "mcp" and h.server == server_name
+        }
+        old_mnames = {self.model_name(self._by_id[hid]) for hid in old_ids}
+        seen_ids: set[str] = set()
+        seen_mnames: set[str] = set()
+        for h in handlers:
+            if h.risk not in VALID_RISKS:
+                raise ValueError(f"invalid risk {h.risk!r} for handler {h.id!r}")
+            if h.read_only and h.risk != "safe":
+                raise ValueError(
+                    f"handler {h.id!r} cannot be read_only=True with risk={h.risk!r}"
+                )
+            if h.id in seen_ids or (h.id in self._by_id and h.id not in old_ids):
+                raise ValueError(f"duplicate handler id {h.id!r}")
+            mname = self.model_name(h)
+            if not MODEL_NAME_RE.match(mname):
+                raise ValueError(
+                    f"invalid model tool name {mname!r} for handler {h.id!r}; "
+                    "must match [a-zA-Z0-9_-]{1,64}"
+                )
+            if mname in seen_mnames or (
+                mname in self._by_model_name and mname not in old_mnames
+            ):
+                raise ValueError(f"model tool name collision {mname!r} for {h.id!r}")
+            if h.agent_visible:
+                for arg_name, ann in _extract_handler_args(h):
+                    if _is_forbidden_agent_arg(arg_name, ann):
+                        raise ValueError(
+                            f"agent_visible handler {h.id!r} may not accept path/command/address "
+                            f"argument {arg_name!r}; set agent_visible=False or pass an entity ID"
+                        )
+            seen_ids.add(h.id)
+            seen_mnames.add(mname)
+
+        self.remove_mcp_server(server_name)
+        for h in handlers:
+            self.register(h)
+        return [h.id for h in handlers]
+
     def apply_backend(self, backends: Any) -> list[str]:
         """Replace handlers whose `needs` adapter is missing with a friendly stub and hide from agent."""
         missing_handlers: list[str] = []

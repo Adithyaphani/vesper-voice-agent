@@ -460,6 +460,7 @@ async def main(cfg: Config | None = None) -> None:
     supervisor: Supervisor | None = None
     prompts: Prompts | None = None
     backends: Any = None
+    mcp_host: Any = None
     try:
         await db.open()
         audit = AuditLog(db)
@@ -554,6 +555,28 @@ async def main(cfg: Config | None = None) -> None:
             register_undo_handler(registry, dispatcher, undo)
         registry.apply_backend(backends)
 
+        # Optional MCP host (~/.config/vesper/mcp.toml); absent file = zero MCP overhead.
+        from ..mcp import DEFAULT_MCP_CONFIG_PATH, McpHost, load_mcp_config
+
+        mcp_cfg, _mcp_hash = load_mcp_config(DEFAULT_MCP_CONFIG_PATH)
+        if mcp_cfg.servers:
+            mcp_host = McpHost(
+                mcp_cfg,
+                registry,
+                on_tools_changed=lambda srvs: bus.emit(
+                    Event(
+                        type=EventType.HEALTH,
+                        data={
+                            "component": "mcp",
+                            "status": "ok",
+                            "event": "mcp_tools_changed",
+                            "servers": srvs,
+                        },
+                    )
+                ),
+            )
+            await mcp_host.start()
+
         slot_registry = default_slot_registry()
         entity_store.register_slot_resolvers(
             slot_registry, working_set=working_set, cfg=cfg
@@ -646,6 +669,7 @@ async def main(cfg: Config | None = None) -> None:
             sessions=sessions,
             turn_logger=turn_logger,
             prompts=prompts,
+            mcp_host=mcp_host,
         )
         stt = _build_stt(
             cfg,
@@ -738,6 +762,10 @@ async def main(cfg: Config | None = None) -> None:
         def _on_new_session() -> None:
             sessions.new("user_command")
             working_set.clear()
+            if mcp_host is not None:
+                mcp_host.set_session_active(False)
+                if mcp_host.apply_pending_sync():
+                    agent.rebuild_tools(tools_for_profile(registry, dispatcher, "core"))
 
         app = build_app(
             cfg,
@@ -836,6 +864,9 @@ async def main(cfg: Config | None = None) -> None:
             wake_logger.stop()
         if turn_logger is not None:
             turn_logger.close()
+        if mcp_host is not None:
+            with contextlib.suppress(Exception):
+                await mcp_host.close_all()
         if stt is not None:
             await _close_stt(stt)
         if backends is not None and backends.windows is not None:

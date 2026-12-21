@@ -355,6 +355,74 @@ def voiceprint_cmd(action: str) -> int:
     return 1
 
 
+def mcp_cmd(action: str, name: str | None = None) -> int:
+    """Manage and inspect MCP servers configured in `~/.config/vesper/mcp.toml`."""
+    from ..config import load_config
+    from ..handlers.registry import Registry
+    from ..mcp import DEFAULT_MCP_CONFIG_PATH, McpHost, load_mcp_config, run_doctor
+
+    cfg, _digest = load_mcp_config(DEFAULT_MCP_CONFIG_PATH)
+    if action == "list":
+        if not cfg.servers:
+            print(
+                f"No MCP servers configured ({DEFAULT_MCP_CONFIG_PATH.expanduser()})."
+            )
+            return 0
+        for sname, srv in cfg.servers.items():
+            state = "enabled" if srv.enabled else "disabled"
+            print(
+                f"{sname:16} {state:9} transport={srv.transport:5} "
+                f"launch={srv.launch:7} profiles={','.join(srv.profiles)} "
+                f"rules={len(srv.tools)}"
+            )
+        return 0
+    if action == "test":
+        if not name or name not in cfg.servers:
+            print(f"Unknown MCP server: {name!r}", file=sys.stderr)
+            return 2
+
+        async def _probe() -> int:
+            reg = Registry()
+            host = McpHost(cfg, reg)
+            try:
+                await host.ensure(name, apply_immediately=True)
+                st = next(r for r in host.status() if r["name"] == name)
+                print(
+                    f"OK {name}: {st['tools']} tool(s), {st['unreviewed']} unreviewed"
+                )
+                for h in reg.all():
+                    print(
+                        f"  {h.id:36} model={reg.model_name(h):32} "
+                        f"risk={h.risk:11} read_only={h.read_only!s:5} "
+                        f"visible={h.agent_visible}"
+                    )
+                return 0
+            finally:
+                await host.close_all()
+
+        return asyncio.run(_probe())
+    if action == "doctor":
+        app_cfg = load_config()
+        issues = run_doctor(cfg, tool_budget=app_cfg.models.local.tool_budget)
+        if not issues:
+            print("mcp doctor: OK (no issues found)")
+            return 0
+        for issue in issues:
+            print(
+                f"{issue.level.upper():5} [{issue.server}] {issue.code}: {issue.message}"
+            )
+        return 1 if any(i.level == "error" for i in issues) else 0
+    if action == "reload":
+        # Validates mcp.toml on disk; live daemon applies changes at next session boundary.
+        print(
+            f"Validated {len(cfg.servers)} server(s) in {DEFAULT_MCP_CONFIG_PATH.expanduser()}. "
+            "Restart or start a new session for changes to apply."
+        )
+        return 0
+    print(f"Unknown mcp action: {action!r}", file=sys.stderr)
+    return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse `vesperctl` CLI arguments and dispatch the selected subcommand."""
     ap = argparse.ArgumentParser(prog="vesperctl")
@@ -411,6 +479,9 @@ def main(argv: list[str] | None = None) -> int:
     cm_p.add_argument("action", choices=["start", "stop"])
     vp_p = sub.add_parser("voiceprint", help="manage local speaker voiceprint")
     vp_p.add_argument("action", choices=["delete", "status"])
+    mcp_p = sub.add_parser("mcp", help="inspect and test MCP servers (mcp.toml)")
+    mcp_p.add_argument("action", choices=["list", "test", "reload", "doctor"])
+    mcp_p.add_argument("name", nargs="?", default=None)
     a = ap.parse_args(argv)
     if a.cmd == "tail":
         try:
@@ -459,6 +530,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if a.cmd == "voiceprint":
         return voiceprint_cmd(a.action)
+    if a.cmd == "mcp":
+        return mcp_cmd(a.action, a.name)
     return status()
 
 
