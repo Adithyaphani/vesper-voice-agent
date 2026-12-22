@@ -45,7 +45,7 @@ class ToolRule(BaseModel):
     read_only: bool = False
     visible: bool = True
     profiles: list[str] | None = None
-    untrusted_output: bool = False
+    untrusted_output: bool = True
     model_name: str | None = None
     args: dict[str, ArgKind] = Field(default_factory=dict)
     domains: list[str] = Field(default_factory=list)

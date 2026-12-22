@@ -520,3 +520,42 @@ def test_features_mcp_defaults_false():
     from vesper.config import Config
 
     assert Config().features.mcp is False
+
+
+async def test_reviewed_mcp_tool_defaults_untrusted_output_true(tmp_path: Path):
+    cfg = McpConfig(
+        servers={
+            "demo": ServerConfig(
+                transport="stdio",
+                command="/usr/bin/true",
+                tools={
+                    "default_untrusted": ToolRule(risk="safe", read_only=True),
+                    "explicit_trusted": ToolRule(
+                        risk="safe", read_only=True, untrusted_output=False
+                    ),
+                },
+            )
+        }
+    )
+    reg = Registry()
+    client = _FakeClient(
+        [
+            _FakeTool(
+                name="default_untrusted",
+                input_schema={"type": "object", "properties": {}},
+            ),
+            _FakeTool(
+                name="explicit_trusted",
+                input_schema={"type": "object", "properties": {}},
+            ),
+        ]
+    )
+    host = McpHost(
+        cfg,
+        reg,
+        procs=ProcessSupervisor(log_dir=tmp_path / "logs"),
+        client_factory=lambda *_a: client,
+    )
+    await host.ensure("demo", apply_immediately=True)
+    assert reg.get("mcp.demo.default_untrusted").untrusted_output is True
+    assert reg.get("mcp.demo.explicit_trusted").untrusted_output is False
