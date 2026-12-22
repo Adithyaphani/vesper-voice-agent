@@ -555,27 +555,28 @@ async def main(cfg: Config | None = None) -> None:
             register_undo_handler(registry, dispatcher, undo)
         registry.apply_backend(backends)
 
-        # Optional MCP host (~/.config/vesper/mcp.toml); absent file = zero MCP overhead.
-        from ..mcp import DEFAULT_MCP_CONFIG_PATH, McpHost, load_mcp_config
+        # Optional MCP host (~/.config/vesper/mcp.toml), gated behind features.mcp (default false).
+        if cfg.features.mcp:
+            from ..mcp import DEFAULT_MCP_CONFIG_PATH, McpHost, load_mcp_config
 
-        mcp_cfg, _mcp_hash = load_mcp_config(DEFAULT_MCP_CONFIG_PATH)
-        if mcp_cfg.servers:
-            mcp_host = McpHost(
-                mcp_cfg,
-                registry,
-                on_tools_changed=lambda srvs: bus.emit(
-                    Event(
-                        type=EventType.HEALTH,
-                        data={
-                            "component": "mcp",
-                            "status": "ok",
-                            "event": "mcp_tools_changed",
-                            "servers": srvs,
-                        },
-                    )
-                ),
-            )
-            await mcp_host.start()
+            mcp_cfg, _mcp_hash = load_mcp_config(DEFAULT_MCP_CONFIG_PATH)
+            if mcp_cfg.servers:
+                mcp_host = McpHost(
+                    mcp_cfg,
+                    registry,
+                    on_tools_changed=lambda srvs: bus.emit(
+                        Event(
+                            type=EventType.HEALTH,
+                            data={
+                                "component": "mcp",
+                                "status": "ok",
+                                "event": "mcp_tools_changed",
+                                "servers": srvs,
+                            },
+                        )
+                    ),
+                )
+                await mcp_host.start()
 
         slot_registry = default_slot_registry()
         entity_store.register_slot_resolvers(

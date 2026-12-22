@@ -114,6 +114,7 @@ class Features(BaseModel):
     conversation: bool = False  # behind a flag even after G2
     input_injection: bool = False  # spike only
     speaker_verify: bool = False  # spike only
+    mcp: bool = False  # Phase 3 MCP host (Step 2)
 
 
 class FilesConfig(BaseModel):

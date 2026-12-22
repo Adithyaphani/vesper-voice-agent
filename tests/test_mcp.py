@@ -514,3 +514,9 @@ def test_doctor_flags_total_visible_per_profile_over_budget():
         i.code == "profile_over_budget" and i.server == "profile:core" for i in issues
     )
     assert not any(i.server == "profile:background" for i in issues)
+
+
+def test_features_mcp_defaults_false():
+    from vesper.config import Config
+
+    assert Config().features.mcp is False
