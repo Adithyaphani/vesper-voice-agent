@@ -69,6 +69,12 @@ def main() -> int:
         help="use the full live core handler surface on langchain backend",
     )
     run.add_argument(
+        "--pad-to",
+        type=int,
+        default=None,
+        help="pad visible tools up to N with unexecutable fake probe schemas",
+    )
+    run.add_argument(
         "--ids",
         default=None,
         help="comma-separated case IDs to run (in addition to --suite)",
@@ -87,12 +93,14 @@ def main() -> int:
 
     backend_cls = BACKENDS[args.backend]
     backend = (
-        backend_cls(full_tools=True)
-        if args.full_tools and args.backend == "langchain"
+        backend_cls(full_tools=args.full_tools, pad_to=args.pad_to)
+        if (args.full_tools or args.pad_to is not None) and args.backend == "langchain"
         else backend_cls()
     )
     results = asyncio.run(run_suite(cases, backend, args.suite))
-    if args.full_tools and getattr(backend, "last_num_tools", None) is not None:
+    if (args.full_tools or args.pad_to is not None) and getattr(
+        backend, "last_num_tools", None
+    ) is not None:
         print(f"visible_tools={backend.last_num_tools}")
     by_status = Counter(status for _, status, _ in results)
     for case, status, note in results:

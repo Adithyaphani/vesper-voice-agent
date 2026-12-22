@@ -96,21 +96,35 @@ async def collect(stream):
 class AgentEvalBackend:
     """Eval `Backend` running each `Case` in an isolated temporary `LangChainBackend`."""
 
-    def __init__(self, cfg=None, *, full_tools: bool = False):
+    def __init__(
+        self,
+        cfg=None,
+        *,
+        full_tools: bool = False,
+        pad_to: int | None = None,
+    ):
         """Initialise the backend with optional `Config` (defaults to `load_config()`).
 
         When `full_tools=True`, registers the full core handler surface
         (system, windows, files, undo, reminders, session, time, calc) instead
-        of the lightweight placeholder subset.
+        of the lightweight placeholder subset. When `pad_to` is set, pads the
+        visible tool list up to `pad_to` using unexecutable fake probe schemas.
         """
         self.cfg = cfg or load_config()
         self.full_tools = full_tools
+        self.pad_to = pad_to
         self.last_num_tools: int | None = None
 
     async def run_case(self, case: Case) -> TurnResult:
         """Run `case` in a fresh temporary directory and close all DB handles afterwards."""
         with tempfile.TemporaryDirectory() as tmp:
-            run = _CaseRun(self.cfg, case, Path(tmp), full_tools=self.full_tools)
+            run = _CaseRun(
+                self.cfg,
+                case,
+                Path(tmp),
+                full_tools=self.full_tools,
+                pad_to=self.pad_to,
+            )
             try:
                 return await run.play()
             finally:
@@ -120,9 +134,18 @@ class AgentEvalBackend:
 
 
 class _CaseRun:
-    def __init__(self, cfg, case: Case, tmpdir: Path, *, full_tools: bool = False):
+    def __init__(
+        self,
+        cfg,
+        case: Case,
+        tmpdir: Path,
+        *,
+        full_tools: bool = False,
+        pad_to: int | None = None,
+    ):
         self.cfg, self.case, self.tmpdir = cfg, case, tmpdir
         self.full_tools = full_tools
+        self.pad_to = pad_to
         self.db_path = tmpdir / "agent.sqlite"
         self.vesper_db_path = tmpdir / "vesper.db"
         self.effects: list[str] = []
@@ -275,6 +298,32 @@ class _CaseRun:
                 registry, self.prefs, self.job_store, job_runner, effects=self.effects
             )
         tools = tools_for_profile(registry, self.dispatcher, "core")
+        if self.pad_to is not None and len(tools) + 1 < self.pad_to:
+            from probes.tool_scale import _build_fake_padding_tools
+
+            existing = {t.name for t in tools}
+            need = self.pad_to - (len(tools) + 1)
+            for ft in _build_fake_padding_tools():
+                if len(tools) + 1 >= self.pad_to:
+                    break
+                if ft.name not in existing:
+                    tools.append(ft)
+                    existing.add(ft.name)
+            if len(tools) + 1 < self.pad_to:
+                raise ValueError(
+                    f"could not pad to {self.pad_to}: only {len(tools) + 1} tools available (needed {need} more)"
+                )
+            # Allow padded eval probe runs to exceed the production tool_budget.
+            local_m = active_cfg.models.local.model_copy(
+                update={
+                    "tool_budget": max(active_cfg.models.local.tool_budget, self.pad_to)
+                }
+            )
+            active_cfg = active_cfg.model_copy(
+                update={
+                    "models": active_cfg.models.model_copy(update={"local": local_m})
+                }
+            )
 
         self.backend = LangChainBackend(
             active_cfg,

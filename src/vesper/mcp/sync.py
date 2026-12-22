@@ -9,6 +9,7 @@ Layer:
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
@@ -74,6 +75,24 @@ def _build_args_model(model_name: str, schema: dict[str, Any]) -> type[BaseModel
     return create_model(f"McpArgs_{model_name}", **fields)
 
 
+_URL_PROP_RE = re.compile(
+    r"(?:^|_)(?:url|uri|href|link|endpoint|address)(?:$|_)", re.IGNORECASE
+)
+_PATH_PROP_RE = re.compile(
+    r"(?:^|_)(?:path|file|filename|dir|directory|folder|cwd)(?:$|_)", re.IGNORECASE
+)
+
+
+def _is_sensitive_mcp_prop(arg_name: str, spec: Any) -> bool:
+    if _is_forbidden_agent_arg(arg_name, Any):
+        return True
+    if _URL_PROP_RE.search(arg_name) or _PATH_PROP_RE.search(arg_name):
+        return True
+    return bool(
+        isinstance(spec, dict) and spec.get("format") in ("uri", "uri-reference")
+    )
+
+
 def _has_undeclared_sensitive_arg(
     schema: dict[str, Any], rule: ToolRule | None
 ) -> bool:
@@ -81,10 +100,10 @@ def _has_undeclared_sensitive_arg(
         schema.get("properties") if isinstance(schema.get("properties"), dict) else {}
     )
     declared = set(rule.args.keys()) if rule is not None else set()
-    for arg_name in props:
+    for arg_name, spec in props.items():
         if arg_name in declared:
             continue
-        if _is_forbidden_agent_arg(arg_name, Any):
+        if _is_sensitive_mcp_prop(arg_name, spec):
             return True
     return False
 
@@ -188,6 +207,9 @@ def build_mcp_handlers(
                 description=desc,
                 args_model=args_model,
                 timeout_s=timeout_s,
+                typed_args=dict(rule.args) if rule is not None else {},
+                url_domains=tuple(rule.domains) if rule is not None else (),
+                path_roots=tuple(rule.roots) if rule is not None else (),
                 run=_run,
             )
         )

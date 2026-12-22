@@ -54,13 +54,14 @@ References:
 import asyncio
 import inspect
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 from typing import Any
 
 from pydantic import ValidationError
 
 from ..bus import EventBus
+from ..config import FilesConfig
 from ..prompts import PromptAborted, Prompts
 from ..protocol import Event, EventType, action_done
 from .audit import AuditLog
@@ -68,6 +69,14 @@ from .ctx import HandlerContext, Turn
 from .registry import Handler, Registry
 from .result import Result
 from .undo import UndoLog
+from .validators import (
+    ArgRefused,
+    UrlPolicy,
+    extract_url_host,
+    resolve_host_async,
+    validate_path,
+    validate_url,
+)
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +98,9 @@ class Dispatcher:
         ask_s: float = 15.0,
         verify_speaker: Callable[[Turn], Awaitable[bool]] | None = None,
         speaker_verify_enabled: bool = False,
+        files_cfg: FilesConfig | None = None,
+        url_resolver: Callable[[str], Sequence[str] | Awaitable[Sequence[str]]]
+        | None = None,
     ):
         """Initialise the dispatcher with policy dependencies and prompt timeouts (seconds)."""
         self.registry = registry
@@ -102,6 +114,9 @@ class Dispatcher:
         self.ask_s = ask_s
         self.verify_speaker = verify_speaker
         self.speaker_verify_enabled = speaker_verify_enabled
+        self.files_cfg = files_cfg or FilesConfig()
+        self._url_resolver = url_resolver
+        self._visited_domains: dict[str, set[str]] = {}
 
     async def call(
         self,
@@ -136,7 +151,7 @@ class Dispatcher:
         if h.risk == "privileged":
             return await self._refuse(turn, h, args, "not available by voice")
 
-        validated_args = args
+        validated_args = dict(args)
         if h.args_model is not None:
             try:
                 validated_args = h.args_model(**args).model_dump()
@@ -144,6 +159,53 @@ class Dispatcher:
                 res = Result.error_(f"Invalid arguments: {exc.errors()[0]['msg']}")
                 await self._write_audit(turn, h, args, res, refused="invalid_args")
                 return res
+
+        first_visit_hosts: list[str] = []
+        if h.typed_args:
+            for arg_name, kind in h.typed_args.items():
+                val = validated_args.get(arg_name)
+                if val is None:
+                    continue
+                if kind == "url":
+                    policy = UrlPolicy(allow_http=h.allow_http, domains=h.url_domains)
+                    try:
+                        pre_norm = validate_url(val, policy, resolve=None)
+                        host = extract_url_host(pre_norm)
+                        if self._url_resolver is not None:
+                            raw_addrs = self._url_resolver(host)
+                            addrs = (
+                                await raw_addrs
+                                if inspect.isawaitable(raw_addrs)
+                                else raw_addrs
+                            )
+                        else:
+                            addrs = await resolve_host_async(host)
+                        norm_url = validate_url(
+                            val, policy, resolve=lambda _h, _a=addrs: _a
+                        )
+                    except ArgRefused:
+                        return await self._refuse(
+                            turn, h, validated_args, "that address is not allowed"
+                        )
+                    validated_args[arg_name] = norm_url
+                    visited = self._visited_domains.setdefault(turn.session_id, set())
+                    if host not in visited and host not in first_visit_hosts:
+                        first_visit_hosts.append(host)
+                elif kind == "path":
+                    roots = [*self.files_cfg.allowed_roots, *h.path_roots]
+                    try:
+                        real = validate_path(
+                            val,
+                            roots,
+                            self.files_cfg.deny_paths,
+                            self.files_cfg.deny_names,
+                            must_exist=h.read_only,
+                        )
+                    except ArgRefused:
+                        return await self._refuse(
+                            turn, h, validated_args, "that path is not allowed"
+                        )
+                    validated_args[arg_name] = str(real)
 
         if (
             self.speaker_verify_enabled
@@ -178,6 +240,12 @@ class Dispatcher:
         try:
             async with asyncio.timeout(h.timeout_s) as cm:
                 ctx.bind_timeout(cm)
+                for host in first_visit_hosts:
+                    if not await ctx.confirm(f"Allow visiting {host}?", risk=h.risk):
+                        return await self._refuse(
+                            turn, h, validated_args, "not confirmed"
+                        )
+                    self._visited_domains.setdefault(turn.session_id, set()).add(host)
                 if needs_confirm and not h.self_confirms:
                     text = (
                         h.describe(validated_args)

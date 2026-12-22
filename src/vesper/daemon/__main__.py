@@ -484,6 +484,7 @@ async def main(cfg: Config | None = None) -> None:
         register_calc_handlers(registry)
         register_placeholders(
             registry,
+            skip_add=True,
             skip_search_files=cfg.features.files,
             skip_set_reminder=cfg.features.scheduler,
         )
@@ -550,6 +551,7 @@ async def main(cfg: Config | None = None) -> None:
                 speaker_verifier.verify_turn if speaker_verifier is not None else None
             ),
             speaker_verify_enabled=cfg.features.speaker_verify,
+            files_cfg=cfg.files,
         )
         if cfg.features.files:
             register_undo_handler(registry, dispatcher, undo)

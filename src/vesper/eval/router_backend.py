@@ -384,6 +384,7 @@ class RouterEvalBackend:
             register_placeholders(
                 registry,
                 effects=effects,
+                skip_add=True,
                 skip_search_files=flags.files,
                 skip_set_reminder=flags.scheduler,
             )
@@ -463,6 +464,7 @@ class RouterEvalBackend:
                                 id=hid,
                                 risk=entry.get("risk", "safe"),
                                 read_only=entry.get("risk", "safe") == "safe",
+                                agent_visible=False,
                                 run=_dummy,
                             )
                         )

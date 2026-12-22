@@ -65,6 +65,7 @@ def register_placeholders(
     registry: Registry,
     *,
     effects: list[str] | None = None,
+    skip_add: bool = False,
     skip_search_files: bool = False,
     skip_set_reminder: bool = False,
 ) -> None:
@@ -101,16 +102,17 @@ def register_placeholders(
             data={"text": text, "when": at.isoformat()},
         )
 
-    registry.register(
-        Handler(
-            id="math.add",
-            risk="safe",
-            read_only=True,
-            model_name="add",
-            args_model=AddArgs,
-            run=add,
+    if not skip_add:
+        registry.register(
+            Handler(
+                id="math.add",
+                risk="safe",
+                read_only=True,
+                model_name="add",
+                args_model=AddArgs,
+                run=add,
+            )
         )
-    )
     if not skip_search_files:
         registry.register(
             Handler(

@@ -23,7 +23,7 @@ eval-agent:
 > uv run python -m vesper.eval run --suite behaviour --backend langchain
 
 eval-ask-full:
-> uv run python -m vesper.eval run --backend langchain --full-tools --ids hitl-ask-when-missing-01,hitl-no-ask-when-inferable-01,hitl-no-ask-when-inferable-02,agent-multi-01
+> uv run python -m vesper.eval run --backend langchain --full-tools $(if $(PAD_TO),--pad-to $(PAD_TO),) --ids hitl-ask-when-missing-01,hitl-no-ask-when-inferable-01,hitl-no-ask-when-inferable-02,agent-multi-01
 
 lint: docs-check
 > uv run ruff check .

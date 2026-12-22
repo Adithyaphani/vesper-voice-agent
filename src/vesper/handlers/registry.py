@@ -48,7 +48,7 @@ import logging
 import os
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, get_args, get_origin
 
@@ -198,6 +198,10 @@ class Handler:
     describe: Callable[[dict[str, Any]], str | Awaitable[str]] | None = None
     needs: tuple[str, ...] = ()  # required desktop adapter names (Step 5)
     self_confirms: bool = False
+    typed_args: dict[str, str] = field(default_factory=dict)  # arg_name -> "url"|"path"
+    url_domains: tuple[str, ...] = ()
+    path_roots: tuple[str, ...] = ()
+    allow_http: bool = False
 
 
 class Registry:
@@ -260,7 +264,10 @@ class Registry:
             )
 
         if h.agent_visible:
+            declared = set(h.typed_args) if h.source == "mcp" else set()
             for arg_name, ann in _extract_handler_args(h):
+                if arg_name in declared:
+                    continue
                 if _is_forbidden_agent_arg(arg_name, ann):
                     raise ValueError(
                         f"agent_visible handler {h.id!r} may not accept path/command/address "
@@ -383,7 +390,10 @@ class Registry:
             ):
                 raise ValueError(f"model tool name collision {mname!r} for {h.id!r}")
             if h.agent_visible:
+                declared = set(h.typed_args) if h.source == "mcp" else set()
                 for arg_name, ann in _extract_handler_args(h):
+                    if arg_name in declared:
+                        continue
                     if _is_forbidden_agent_arg(arg_name, ann):
                         raise ValueError(
                             f"agent_visible handler {h.id!r} may not accept path/command/address "

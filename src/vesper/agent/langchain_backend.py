@@ -70,6 +70,7 @@ from ..handlers.ctx import Turn
 from ..protocol import Event, EventType, error
 from ..session_ids import SessionIds
 from .adapters import current_turn_var
+from .budget import budget_error_message, budget_ok, get_tool_budget
 from .hitl import ask_user, hitl_middleware, parse_interrupt, respond_decision
 from .middleware import ToolErrorMiddleware
 
@@ -263,6 +264,20 @@ class LangChainBackend(AgentBackend):
             raise RuntimeError(
                 f"cannot start a new turn on thread {thread_id!r} while a question is pending"
             )
+
+        # Tool-budget gate (Guide §3.5): refuse rather than silently dropping tools.
+        if not budget_ok(self.cfg, self.num_tools):
+            budget = get_tool_budget(self.cfg)
+            profile = turn.profile if turn is not None else "core"
+            msg = budget_error_message(self.num_tools, budget, profile=profile)
+            log.warning(
+                "tool_budget_exceeded: profile=%s visible=%d budget=%d",
+                profile,
+                self.num_tools,
+                budget,
+            )
+            yield Event(type=EventType.ANSWER, data={"text": msg})
+            return
 
         # Size guard: roll over to a fresh session above the token safety threshold.
         est_tokens = await self.estimate_tokens(thread_id)
