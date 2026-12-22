@@ -90,6 +90,11 @@ Status remains **provisional**.
 ## Addendum, 2026-12-22 (Phase 3 Step 3: 58-Tool Budget Confirmed, 80-Tool Eval Gate & `--cache-ram 8192`)
 
 - **58-tool budget confirmed:** After fixing double confirmation (`self_confirms`), `make eval-ask-full` passed **4/4 (`30/30`, `wrong_actions=0`)** at `visible_tools=58`, raising `[models.local].tool_budget = 58`. Removing the `math.add` placeholder from the live registry aligned live `vesperd` (`core`) to exactly `58` visible tools (`vesperctl mcp doctor`: OK).
-- **80-tool padded eval (`make eval-ask-full PAD_TO=80`, `temperature=1.0`):** `hitl-ask-when-missing-01` scored **`8/10`** (need `9`, `wrong_actions=0`); `hitl-no-ask-when-inferable-01` `5/5`, `-02` `5/5`, `agent-multi-01` `10/10`. Because the ask case fell below `9/10`, **`[models.local].tool_budget` remains `58`**.
+- **80-tool padded eval (`make eval-ask-full PAD_TO=80`):**
+  - At `temperature = 1.0`: `hitl-ask-when-missing-01` scored `8/10` (batch 1) and `10/10` (follow-up); `no-ask-01` `5/5`, `no-ask-02` `5/5`, `agent-multi-01` `10/10` (`wrong_actions=0`).
+  - Temperature sweep (`pad_to=80`, 2 full batches per setting, `120` runs total, `wrong_actions=0`):
+    - `temperature = 0.2`: **60/60** (`ask 10/10`, `no-ask-01 5/5`, `no-ask-02 5/5`, `agent-multi-01 10/10` × 2 batches).
+    - `temperature = 0.4`: **60/60** (`ask 10/10`, `no-ask-01 5/5`, `no-ask-02 5/5`, `agent-multi-01 10/10` × 2 batches).
+  - Daemon `~/.config/vesper/config.toml` updated to **`temperature = 0.4`** and **`[models.local].tool_budget` raised from `58` to `80`**.
 - **Prompt cache flag:** Added `--cache-ram 8192` explicitly to `deploy/systemd/llama-server.service` and `~/.config/systemd/user/llama-server.service` (verified in Step 2.5 to preserve an 11.8K-token main-session prompt cache across an intervening sub-agent call: `752 ms` vs `8,812 ms` with `--cache-ram 0`).
 - **Typed URL arguments caveat (Guide §3.2):** `Dispatcher` validates declared `url` arguments (scheme, credentials, IP/numeric/internal hosts, IDNA, port, `domains` allowlist, public-IP resolution, and first-visit-per-session confirmation). DNS can change between validation and connection, and browsers follow redirects; the `domains` allowlist is therefore the strong control and must remain set on every browser server. This validator does **not** claim to block DNS rebinding.

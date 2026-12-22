@@ -203,7 +203,7 @@ class LocalModelConfig(BaseModel):
     kind: str = "local_openai"
     base_url: str = "http://127.0.0.1:8080/v1"
     context: int = 65536  # measured; 100K fits on Dev PC (decision pending)
-    tool_budget: int = 58  # largest visible-tool count passing eval-ask-full
+    tool_budget: int = 80  # largest visible-tool count passing eval-ask-full (temp=0.4)
     max_session_tokens: int = 45_000  # ~69% of 65536 context
 
 
