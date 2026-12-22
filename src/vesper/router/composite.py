@@ -100,6 +100,7 @@ class CompositeBackend:
         if (
             self.flags.router
             and not dec.cancelled
+            and not dec.skip_tier2
             and dec.tier == 0
             and self.flags.semantic_router
             and self.semantic_router is not None

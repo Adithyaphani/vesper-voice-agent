@@ -40,21 +40,92 @@ References:
 
 import inspect
 import logging
-from collections.abc import Awaitable, Callable
+import re
+from collections.abc import Awaitable, Callable, Sequence
+from datetime import datetime
 from typing import Any
 
 from ..bus import EventBus
 from ..handlers.ctx import Turn
 from ..prompts import PromptAborted, Prompts
 from ..protocol import route_decision
+from ..sched.timeparse import Unparseable, parse_when
 from .decision import RouteDecision
 from .intents import CompiledIntent
 from .normalize import normalize
+from .semantic import DEFAULT_CONNECTORS
 from .slots import Ambiguous, Resolved, SlotRegistry, Unresolved
 
 log = logging.getLogger(__name__)
 
 MIN_LITERAL_MARGIN = 3
+
+# Action verbs that signal a second command after a connector inside a greedy {text}/{query} slot.
+_COMMAND_VERBS: tuple[str, ...] = (
+    "remind",
+    "open",
+    "close",
+    "set",
+    "turn",
+    "switch",
+    "play",
+    "pause",
+    "stop",
+    "resume",
+    "mute",
+    "unmute",
+    "skip",
+    "next",
+    "previous",
+    "list",
+    "show",
+    "find",
+    "search",
+    "copy",
+    "move",
+    "rename",
+    "delete",
+    "trash",
+    "cancel",
+    "snooze",
+    "undo",
+    "lock",
+    "snap",
+    "tile",
+    "maximize",
+    "minimize",
+    "restore",
+    "focus",
+    "take",
+    "start",
+    "check",
+    "tell",
+    "what",
+    "whats",
+    "how",
+    "calculate",
+    "convert",
+    "increase",
+    "decrease",
+    "raise",
+    "lower",
+    "dim",
+    "brighten",
+)
+
+
+def _compile_slot_compound_re(connectors: Sequence[str]) -> re.Pattern[str] | None:
+    conn_alts: list[str] = []
+    for raw_c in connectors:
+        norm_c = normalize(raw_c)
+        if not norm_c:
+            continue
+        conn_alts.append(r"\s+".join(re.escape(t) for t in norm_c.split()))
+    if not conn_alts:
+        return None
+    verb_alt = "|".join(re.escape(v) for v in _COMMAND_VERBS)
+    conn_alt = "|".join(conn_alts)
+    return re.compile(rf"(?:^|\s)(?:{conn_alt})\s+(?:{verb_alt})\b", re.IGNORECASE)
 
 
 class Tier1Router:
@@ -69,6 +140,8 @@ class Tier1Router:
         *,
         select_s: float = 15.0,
         guards: dict[str, Callable[[], Awaitable[bool] | bool]] | None = None,
+        connectors: Sequence[str] | None = None,
+        clock: Callable[[], datetime] | None = None,
     ):
         """Initialise the Tier-1 router with compiled intents, slots, `select_s` (seconds), and guards."""
         self.intents = intents
@@ -77,6 +150,42 @@ class Tier1Router:
         self.bus = bus
         self.select_s = select_s
         self.guards = dict(guards or {})
+        self._slot_compound_re = _compile_slot_compound_re(
+            DEFAULT_CONNECTORS if connectors is None else connectors
+        )
+        self._clock = clock
+
+    def _should_fall_through_to_agent(
+        self, intent: CompiledIntent, raw_slots: dict[str, str]
+    ) -> bool:
+        """Return True if a Tier-1 candidate should fall through directly to Tier 3.
+
+        1. `{text}` / `{query}` slots containing a connector followed by a command verb.
+        2. `reminder.create` whose `{when}` is not a time at all (past times still stay Tier 1).
+        """
+        if self._slot_compound_re is not None:
+            for slot_name, raw_val in raw_slots.items():
+                spec = intent.slots.get(slot_name)
+                if (
+                    spec is not None
+                    and spec.type == "text"
+                    and slot_name in ("text", "query")
+                    and self._slot_compound_re.search(raw_val) is not None
+                ):
+                    return True
+        if intent.definition.id == "reminder.create" and "when" in raw_slots:
+            now = (
+                self._clock()
+                if self._clock is not None
+                else datetime.now().astimezone()
+            )
+            outcome = parse_when(raw_slots["when"], now, None, {})
+            if (
+                isinstance(outcome, Unparseable)
+                and "passed" not in outcome.reason.lower()
+            ):
+                return True
+        return False
 
     async def check_resolved(self, utterance: str) -> str:
         """Return `'ok'`, `'ambiguous_slot'`, or `'no_tier1_match'` for `utterance` without prompting."""
@@ -108,6 +217,8 @@ class Tier1Router:
         viable: list[int] = []
         saw_ambiguous = False
         for lit_len, intent, raw_slots in matches:
+            if self._should_fall_through_to_agent(intent, raw_slots):
+                continue
             ok = True
             for slot_name, raw_val in raw_slots.items():
                 outcome = await self.slots.resolve(raw_val, intent.slots[slot_name])
@@ -198,7 +309,11 @@ class Tier1Router:
         # Pre-resolve slots (without prompting yet) so intents whose typed slots fail
         # (e.g. `open {url}` on "open firefox") do not block or tie a valid intent.
         viable: list[tuple[int, CompiledIntent, dict[str, str], dict[str, Any]]] = []
+        skip_tier2 = False
         for lit_len, intent, raw_slots in matches:
+            if self._should_fall_through_to_agent(intent, raw_slots):
+                skip_tier2 = True
+                continue
             outcomes: dict[str, Any] = {}
             failed = False
             for slot_name, raw_val in raw_slots.items():
@@ -212,7 +327,7 @@ class Tier1Router:
                 viable.append((lit_len, intent, raw_slots, outcomes))
 
         if not viable:
-            return RouteDecision.agent()
+            return RouteDecision.agent(skip_tier2=skip_tier2)
 
         # Multi-intent tie-breaker: winner must beat runner-up by >= 3 literal chars.
         if len(viable) > 1:

@@ -487,6 +487,8 @@ class RouterEvalBackend:
                 prompts,
                 bus,
                 guards=guards,
+                connectors=eval_cfg.router.connectors,
+                clock=clock,
             )
             semantic_router: SemanticRouter | None = None
             if flags.semantic_router:

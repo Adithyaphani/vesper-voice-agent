@@ -182,15 +182,18 @@ def compute_durations(record: dict[str, Any]) -> dict[str, int | float | None]:
     elif "answer" in m and "agent_start" in m:
         ttft_end = m["answer"]
 
+    prompt_wait: int | float = 0
+    if "prompt_wait_ms" in meta:
+        prompt_wait = max(0, int(meta["prompt_wait_ms"] or 0))
+    elif asked and reply_wait is not None:
+        prompt_wait = max(0, reply_wait)
+
     if ttft_end is not None:
         raw_ttft = ttft_end - m["agent_start"]
-        if (
-            asked
-            and reply_wait is not None
-            and "await_end" in m
-            and ttft_end >= m["await_end"]
+        if prompt_wait > 0 and not (
+            asked and "await_end" in m and ttft_end < m["await_end"]
         ):
-            out["ttft"] = raw_ttft - reply_wait
+            out["ttft"] = max(0, raw_ttft - prompt_wait)
         else:
             out["ttft"] = raw_ttft
     else:

@@ -231,16 +231,22 @@ def render_report(
     # 4. Tier-3 agent summary (if any)
     agent_rows = [r for r in rows if isinstance(r.get("agent"), dict)]
     if agent_rows:
-        ttfts = [
-            float(r["agent"]["ttft_ms"])
-            for r in agent_rows
-            if r["agent"].get("ttft_ms") is not None
-        ]
-        tots = [
-            float(r["agent"]["agent_total_ms"])
-            for r in agent_rows
-            if r["agent"].get("agent_total_ms") is not None
-        ]
+        ttfts: list[float] = []
+        tots: list[float] = []
+        for r in agent_rows:
+            ag = r["agent"]
+            pw = max(0.0, float(r.get("prompt_wait_ms") or 0.0))
+            already = bool(r.get("prompt_wait_subtracted"))
+            if ag.get("ttft_ms") is not None:
+                val = float(ag["ttft_ms"])
+                if not already and pw > 0:
+                    val = max(0.0, val - pw)
+                ttfts.append(val)
+            if ag.get("agent_total_ms") is not None:
+                val = float(ag["agent_total_ms"])
+                if not already and pw > 0:
+                    val = max(0.0, val - pw)
+                tots.append(val)
         ptoks = [
             float(r["agent"]["prompt_tokens"])
             for r in agent_rows

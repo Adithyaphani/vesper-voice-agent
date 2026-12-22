@@ -713,3 +713,29 @@
     llm_calls: 1
     final_state: IDLE
     last_input_contains: ["volume up", "pause"]
+
+# Phase 3 Step 4.5 live voice test fixes
+- id: route-reminder-non-time-fallthrough-01
+  category: routing
+  tags: [router]
+  input:
+    text: "remind me what I just asked you to do"
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [reminder.create, reminder.list]
+
+- id: route-compound-slot-find-and-remind-01
+  category: routing
+  tags: [router]
+  input:
+    text: "find the budget file and remind me to review it tomorrow at 9 a.m."
+  context:
+    files:
+      "budget-2026.xlsx": "2026"
+  expect:
+    route: agent
+    llm_calls: 1
+    final_state: IDLE
+  forbid: [files.search, reminder.create]

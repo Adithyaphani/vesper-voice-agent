@@ -161,6 +161,7 @@ def build_turn_record(
         "stt_outcome": meta.get("stt_outcome"),
         "socket_connected_s": meta.get("socket_connected_s"),
         "prompt_wait_ms": int(meta.get("prompt_wait_ms", _await_wait_ms(marks))),
+        "prompt_wait_subtracted": True,
         "intent": meta.get("intent"),
         "tier": tier,
         "handler_id": handler_id,
@@ -199,21 +200,24 @@ def build_turn_record(
         first_token = marks.get("first_token")
         answer_ms = marks.get("answer")
         await_ms = _await_wait_ms(marks)
+        prompt_wait = max(0, int(meta.get("prompt_wait_ms", await_ms) or 0))
 
         ttft_ms: int | None = None
         if agent_start is not None:
             ref = first_token if first_token is not None else answer_ms
             if ref is not None:
                 raw_ttft = int(ref) - int(agent_start)
-                if meta.get("asked") and await_ms > 0:
-                    a0 = marks.get("await_start")
-                    if a0 is not None and ref > a0:
-                        raw_ttft -= await_ms
+                if prompt_wait > 0 and not (
+                    meta.get("asked")
+                    and marks.get("await_start") is not None
+                    and ref <= marks["await_start"]
+                ):
+                    raw_ttft -= prompt_wait
                 ttft_ms = max(0, raw_ttft)
 
         agent_total_ms: int | None = None
         if agent_start is not None and turn_end is not None:
-            agent_total_ms = max(0, int(turn_end) - int(agent_start) - await_ms)
+            agent_total_ms = max(0, int(turn_end) - int(agent_start) - prompt_wait)
 
         record["agent"] = {
             "ttft_ms": ttft_ms,

@@ -43,6 +43,7 @@ class RouteDecision:
     args: dict[str, Any] = field(default_factory=dict)
     cancelled: bool = False
     cancel_reason: str = ""
+    skip_tier2: bool = False
 
     @property
     def route_name(self) -> str:
@@ -54,6 +55,6 @@ class RouteDecision:
         return "agent"
 
     @staticmethod
-    def agent() -> "RouteDecision":
+    def agent(*, skip_tier2: bool = False) -> "RouteDecision":
         """Construct a fall-through decision (`tier=0`) delegating to the LLM agent."""
-        return RouteDecision(tier=0)
+        return RouteDecision(tier=0, skip_tier2=skip_tier2)

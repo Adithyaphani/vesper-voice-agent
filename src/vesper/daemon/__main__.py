@@ -617,6 +617,7 @@ async def main(cfg: Config | None = None) -> None:
                 "awaiting_ack": _has_awaiting_ack,
                 "in_command_session": _in_command_session,
             },
+            connectors=cfg.router.connectors,
         )
 
         semantic_router: SemanticRouter | None = None
