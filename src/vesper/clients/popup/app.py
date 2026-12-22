@@ -605,8 +605,13 @@ class VesperOverlayClient:
                     ),
                 )
         elif t == "answer":
+            title = (
+                f"VESPER [cloud: {d['model']}]"
+                if d.get("cloud") and d.get("model")
+                else ("VESPER [cloud]" if d.get("cloud") else "VESPER")
+            )
             self._display(
-                "VESPER",
+                title,
                 d["text"],
                 accent=STATE_COLORS["IDLE"],
                 linger_ms=ANSWER_LINGER_MS,

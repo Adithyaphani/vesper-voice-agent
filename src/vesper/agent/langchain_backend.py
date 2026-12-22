@@ -51,8 +51,6 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
-import httpx
-import openai
 from langchain.agents import create_agent
 from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddleware
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -73,6 +71,7 @@ from .adapters import current_turn_var
 from .budget import budget_error_message, budget_ok, get_tool_budget
 from .hitl import ask_user, hitl_middleware, parse_interrupt, respond_decision
 from .middleware import ToolErrorMiddleware
+from .models import LOCAL_UNAVAILABLE_MESSAGE, is_cloud_failure
 
 log = logging.getLogger(__name__)
 
@@ -184,6 +183,9 @@ class LangChainBackend(AgentBackend):
         clock=None,
         sessions: SessionIds | None = None,
         max_session_tokens: int | None = None,
+        model_name: str = "local",
+        is_cloud: bool = False,
+        raise_on_unavailable: bool = False,
     ):
         """Initialise the LangChain agent graph, middleware stack, and session guards.
 
@@ -203,6 +205,9 @@ class LangChainBackend(AgentBackend):
         """
         self.cfg, self.checkpointer, self.clock = cfg, checkpointer, clock
         self.sessions = sessions
+        self.model_name = model_name
+        self.is_cloud = is_cloud
+        self.raise_on_unavailable = raise_on_unavailable
         self.num_tools = len(tools) + 1
         self.max_session_tokens = (
             max_session_tokens
@@ -393,10 +398,21 @@ class LangChainBackend(AgentBackend):
                 return parse_interrupt(interruption.value).text
         return None
 
+    def _event_meta(self) -> dict[str, Any]:
+        meta: dict[str, Any] = {"model": self.model_name}
+        if self.is_cloud:
+            meta["cloud"] = True
+        return meta
+
     async def _stream(self, payload, turn_id: str, *, turn: Turn | None = None):
         active_turn = turn or Turn(id=turn_id)
+        active_turn.model = self.model_name
+        active_turn.is_cloud = self.is_cloud
         if active_turn.trace is not None:
             active_turn.trace.meta["agent_num_tools"] = self.num_tools
+            active_turn.trace.meta["model"] = self.model_name
+            if self.is_cloud:
+                active_turn.trace.meta["cloud"] = True
         token = current_turn_var.set(active_turn)
         final_text, last_tool_result, asked = "", "", False
         upd_prompt_toks = 0
@@ -428,7 +444,8 @@ class LangChainBackend(AgentBackend):
                             saw_stream_comp = True
                         if isinstance(chunk.content, str) and chunk.content:
                             yield Event(
-                                type=EventType.TOKEN, data={"text": chunk.content}
+                                type=EventType.TOKEN,
+                                data={"text": chunk.content, **self._event_meta()},
                             )
                     continue
                 for node, update in data.items():
@@ -438,7 +455,8 @@ class LangChainBackend(AgentBackend):
                             yield Event(
                                 type=EventType.ASK_USER,
                                 data={
-                                    "question": parse_interrupt(interrupt.value).text
+                                    "question": parse_interrupt(interrupt.value).text,
+                                    **self._event_meta(),
                                 },
                             )
                         continue
@@ -467,6 +485,7 @@ class LangChainBackend(AgentBackend):
                                         data={
                                             "tool": call["name"],
                                             "args_summary": summarize(call["args"]),
+                                            **self._event_meta(),
                                         },
                                     )
                         elif isinstance(msg, ToolMessage) and msg.name != "ask_user":
@@ -479,18 +498,19 @@ class LangChainBackend(AgentBackend):
                                     "tool": msg.name,
                                     "ok": ok,
                                     "result_summary": summarize(msg.content),
+                                    **self._event_meta(),
                                 },
                             )
-        except (
-            openai.APIConnectionError,
-            openai.APITimeoutError,
-            httpx.TransportError,
-        ) as exc:
+        except Exception as exc:
+            if not is_cloud_failure(exc):
+                raise
+            if self.raise_on_unavailable:
+                raise
             log.warning("model unavailable: %r", exc)
             yield error(
                 None,
                 "model_unavailable",
-                "The local model is not responding.",
+                LOCAL_UNAVAILABLE_MESSAGE,
                 recoverable=True,
             )
             return
@@ -521,4 +541,6 @@ class LangChainBackend(AgentBackend):
                 self._turns.pop(turn_id, None)
         if not asked:
             answer = final_text.strip() or active_turn.last_summary or last_tool_result
-            yield Event(type=EventType.ANSWER, data={"text": answer})
+            yield Event(
+                type=EventType.ANSWER, data={"text": answer, **self._event_meta()}
+            )

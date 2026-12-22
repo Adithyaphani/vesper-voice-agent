@@ -69,6 +69,7 @@ def register_clipboard_handlers(registry: Registry, backends: Backends) -> None:
             risk="safe",
             read_only=True,
             untrusted_output=True,
+            local_only=True,
             needs=("clipboard",),
             run=clipboard_read,
         )

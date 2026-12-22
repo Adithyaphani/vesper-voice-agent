@@ -143,6 +143,7 @@ async def test_tool_call_events(make):
         "tool": "get_time",
         "ok": True,
         "result_summary": "10:00",
+        "model": "local",
     }
     assert events[-1].type is T.ANSWER
 

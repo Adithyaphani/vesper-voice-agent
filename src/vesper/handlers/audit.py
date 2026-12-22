@@ -70,8 +70,8 @@ class AuditLog:
             """
             INSERT INTO audit (
                 ts_utc, turn_id, session_id, source, tool, risk,
-                args, ok, summary, refused, utterance
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                args, ok, summary, refused, utterance, model
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 _utc_now(self.clock),
@@ -85,6 +85,7 @@ class AuditLog:
                 result.summary,
                 refused,
                 turn.utterance,
+                getattr(turn, "model", None),
             ),
         )
         await self.db.conn.commit()

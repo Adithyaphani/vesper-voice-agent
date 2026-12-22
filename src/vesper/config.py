@@ -42,8 +42,9 @@ References:
 
 import tomllib
 from pathlib import Path
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class Timeouts(BaseModel):
@@ -181,7 +182,7 @@ class RouterConfig(BaseModel):
     """
 
     accept: float = 0.89  # semantic: run the intent (calibrated on bge-small-en-v1.5)
-    ask: float = 0.81  # semantic: numbered "did you mean"; below this, fall through
+    ask: float = 0.89  # no "did you mean" band; below accept falls through to agent
     embed_model: str = "models/embed/bge-small-en-v1.5"
     connectors: list[str] = Field(
         default_factory=lambda: [
@@ -197,20 +198,71 @@ class RouterConfig(BaseModel):
     length_margin: int = 3
 
 
-class LocalModelConfig(BaseModel):
+class ModelConfig(BaseModel):
+    """Single model entry (`[models.<name>]`, Phase 3 Guide §2 / §5.1)."""
+
+    kind: Literal["local_openai", "adk_gemini", "openai_compat"] = "local_openai"
+    base_url: str = "http://127.0.0.1:8080/v1"
+    model: str = ""
+    temperature: float | None = None
+    request_timeout_s: float | None = None
+    context: int = 65536
+    tool_budget: int = 80
+    max_session_tokens: int = 45_000
+    daily_token_cap: int | None = None
+    deny_tools: list[str] = Field(default_factory=list)
+    api_key_secret: str | None = None
+    auth: Literal["keyring", "adc", "none"] = "keyring"
+
+    @property
+    def is_cloud(self) -> bool:
+        """Return `True` when this entry sends text to a non-local model."""
+        return self.kind != "local_openai"
+
+
+class LocalModelConfig(ModelConfig):
     """Local model entry (`[models.local]`, Phase 3 Guide §2 / §1.4)."""
 
-    kind: str = "local_openai"
+    kind: Literal["local_openai", "adk_gemini", "openai_compat"] = "local_openai"
     base_url: str = "http://127.0.0.1:8080/v1"
     context: int = 65536  # measured; 100K fits on Dev PC (decision pending)
     tool_budget: int = 80  # largest visible-tool count passing eval-ask-full (temp=0.4)
     max_session_tokens: int = 45_000  # ~69% of 65536 context
+    auth: Literal["keyring", "adc", "none"] = "none"
 
 
 class ModelsConfig(BaseModel):
-    """Model table configuration (`[models]`)."""
+    """Model table configuration (`[models]`), supporting `[models.local]` and named cloud models."""
+
+    model_config = ConfigDict(extra="allow")
 
     local: LocalModelConfig = Field(default_factory=LocalModelConfig)
+
+    @model_validator(mode="after")
+    def _validate_extra_models(self) -> "ModelsConfig":
+        extra = self.model_extra or {}
+        for name, raw in list(extra.items()):
+            if isinstance(raw, ModelConfig):
+                continue
+            if isinstance(raw, dict):
+                extra[name] = ModelConfig(**raw)
+            else:
+                raise TypeError(f"models.{name} must be a table mapping model settings")
+        return self
+
+    def all_models(self) -> dict[str, ModelConfig]:
+        """Return a mapping of every configured model name to its validated `ModelConfig`."""
+        out: dict[str, ModelConfig] = {"local": self.local}
+        for name, val in (self.model_extra or {}).items():
+            if isinstance(val, ModelConfig):
+                out[name] = val
+            elif isinstance(val, dict):
+                out[name] = ModelConfig(**val)
+        return out
+
+    def get(self, name: str) -> ModelConfig | None:
+        """Return the `ModelConfig` for `name`, or `None` if not configured."""
+        return self.all_models().get(name)
 
 
 VALID_PROFILES: tuple[str, ...] = ("core", "workspace", "background", "browser")
@@ -221,6 +273,7 @@ class ProfileConfig(BaseModel):
 
     model: str = "local"
     escalate: str = "never"
+    deny_tools: list[str] = Field(default_factory=list)
 
 
 class ProfilesConfig(BaseModel):
@@ -230,6 +283,10 @@ class ProfilesConfig(BaseModel):
     workspace: ProfileConfig = Field(default_factory=ProfileConfig)
     background: ProfileConfig = Field(default_factory=ProfileConfig)
     browser: ProfileConfig = Field(default_factory=ProfileConfig)
+
+    def get(self, name: str) -> ProfileConfig:
+        """Return the `ProfileConfig` for `name` (falling back to `core`)."""
+        return getattr(self, name, self.core)
 
 
 class SessionConfig(BaseModel):

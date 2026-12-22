@@ -420,6 +420,21 @@ class FileIndex:
             row = await cur.fetchone()
         return _row_to_entity(row) if row is not None else None
 
+    async def has_exact_name(self, query: str) -> bool:
+        """Return `True` if `query` matches an indexed file or folder name (`_` and `-` as spaces)."""
+        norm_no_ext = normalize_name(query, drop_ext=True)
+        norm_full = normalize_name(query, drop_ext=False)
+        candidates = tuple({c for c in (norm_no_ext, norm_full) if c})
+        if not candidates:
+            return False
+        placeholders = ",".join("?" for _ in candidates)
+        async with self.db.conn.execute(
+            f"SELECT 1 FROM entities WHERE kind IN ('file', 'dir') "
+            f"AND norm_name IN ({placeholders}) LIMIT 1",
+            candidates,
+        ) as cur:
+            return (await cur.fetchone()) is not None
+
     async def _refresh_name_cache(self, limit: int = 400) -> None:
         async with self.db.conn.execute(
             """

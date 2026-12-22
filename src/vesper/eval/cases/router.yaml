@@ -335,12 +335,10 @@
   tags: [router]
   input:
     text: "make it quieter or dimmer"
-    replies: ["2"]
   expect:
-    route: semantic
-    intent: brightness.down
-    llm_calls: 0
-    shows_candidates: true
+    route: agent
+    llm_calls: 1
+    shows_candidates: false
     final_state: IDLE
 
 - id: route-semantic-destructive-never-01

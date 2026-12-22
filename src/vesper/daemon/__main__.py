@@ -62,6 +62,12 @@ from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
 from ..agent.adapters import tools_for_profile
 from ..agent.langchain_backend import LangChainBackend
+from ..agent.models import (
+    LOCAL_UNAVAILABLE_MESSAGE,
+    ModelRoutingBackend,
+    make_chat_model,
+    validate_configured_models,
+)
 from ..api import build_app, ensure_loopback, make_token
 from ..audio.cue import Cue, generate_cue_wav, generate_tick_wav
 from ..audio.hub import FrameHub
@@ -260,7 +266,7 @@ async def check_model_health(cfg: Config, bus: EventBus) -> bool:
             error(
                 None,
                 "model_unavailable",
-                "The local model is not responding.",
+                LOCAL_UNAVAILABLE_MESSAGE,
                 recoverable=True,
             )
         )
@@ -618,6 +624,7 @@ async def main(cfg: Config | None = None) -> None:
                 "in_command_session": _in_command_session,
             },
             connectors=cfg.router.connectors,
+            file_name_exists=entity_store.files.has_exact_name,
         )
 
         semantic_router: SemanticRouter | None = None
@@ -648,10 +655,51 @@ async def main(cfg: Config | None = None) -> None:
                     "SemanticRouter model not found at %s; Tier 2 disabled", embed_dir
                 )
 
+        validate_configured_models(cfg)
+
         saver = AsyncSqliteSaver(conn)
         await saver.setup()
-        tools = tools_for_profile(registry, dispatcher, "core")
-        agent = LangChainBackend(cfg, tools, saver, sessions=sessions)
+        tools = tools_for_profile(
+            registry,
+            dispatcher,
+            "core",
+            model_cfg=cfg.models.local,
+            profile_cfg=cfg.profiles.core,
+        )
+        local_agent = LangChainBackend(
+            cfg,
+            tools,
+            saver,
+            sessions=sessions,
+            model_name="local",
+            is_cloud=False,
+        )
+        cloud_backends: dict[str, LangChainBackend] = {}
+        for mname, mcfg in cfg.models.all_models().items():
+            if not mcfg.is_cloud:
+                continue
+            cloud_tools = tools_for_profile(
+                registry,
+                dispatcher,
+                "core",
+                model_cfg=mcfg,
+            )
+            cloud_backends[mname] = LangChainBackend(
+                cfg,
+                cloud_tools,
+                saver,
+                llm=make_chat_model(cfg, mname, mcfg),
+                sessions=sessions,
+                max_session_tokens=mcfg.max_session_tokens,
+                model_name=mname,
+                is_cloud=True,
+                raise_on_unavailable=True,
+            )
+        agent = ModelRoutingBackend(
+            cfg,
+            local_agent,
+            cloud_backends=cloud_backends,
+        )
         backend = CompositeBackend(
             router,
             dispatcher,

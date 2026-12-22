@@ -150,6 +150,14 @@ class Dispatcher:
             )
         if h.risk == "privileged":
             return await self._refuse(turn, h, args, "not available by voice")
+        if turn.is_cloud and (h.local_only or h.id in turn.deny_tools):
+            return await self._refuse(turn, h, args, "not available for cloud models")
+        if not turn.is_cloud and h.id in turn.deny_tools:
+            return await self._refuse(turn, h, args, "tool is denied for this model")
+        if turn.is_cloud and (h.local_only or h.id in turn.deny_tools):
+            return await self._refuse(turn, h, args, "not available for cloud models")
+        if not turn.is_cloud and h.id in turn.deny_tools:
+            return await self._refuse(turn, h, args, "tool is denied for this model")
 
         validated_args = dict(args)
         if h.args_model is not None:

@@ -1,4 +1,4 @@
-"""Async SQLite database wrapper and schema definition (`SCHEMA_VERSION = 5`).
+"""Async SQLite database wrapper and schema definition (`SCHEMA_VERSION = 6`).
 
 Layer:
     Core / Persistence. Owns the single `aiosqlite` connection shared by
@@ -20,7 +20,7 @@ Concurrency:
       the `aiosqlite` worker thread terminates cleanly.
 
 Invariants:
-    - `SCHEMA_VERSION = 5`.
+    - `SCHEMA_VERSION = 6`.
     - Opened with `PRAGMA journal_mode=WAL`, `PRAGMA foreign_keys=ON`, and
       `aiosqlite.Row` row factory.
     - Schema creation is idempotent (`CREATE TABLE IF NOT EXISTS`).
@@ -43,7 +43,7 @@ from pathlib import Path
 
 import aiosqlite
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS schema_version (
@@ -63,7 +63,8 @@ CREATE TABLE IF NOT EXISTS audit (
     ok INTEGER,
     summary TEXT,
     refused TEXT,
-    utterance TEXT
+    utterance TEXT,
+    model TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit (ts_utc);
@@ -210,6 +211,11 @@ class Db:
                 )
                 """
             )
+        # Schema v6 migration: add model column to audit table if missing.
+        async with conn.execute("PRAGMA table_info(audit)") as cur:
+            audit_cols = {str(row["name"]) for row in await cur.fetchall()}
+        if "model" not in audit_cols:
+            await conn.execute("ALTER TABLE audit ADD COLUMN model TEXT")
         await conn.execute(
             "INSERT OR IGNORE INTO schema_version (version, applied_at_utc) "
             "VALUES (?, datetime('now'))",

@@ -149,7 +149,12 @@ async def say(text: str):
                 "candidates",
             ):
                 d = ev["data"]
-                print(d.get("text") or d.get("question") or d)
+                msg = d.get("text") or d.get("question") or d
+                if ev["type"] == "answer" and d.get("cloud"):
+                    tag = f"[cloud:{d['model']}]" if d.get("model") else "[cloud]"
+                    print(f"{tag} {msg}")
+                else:
+                    print(msg)
                 break
 
 

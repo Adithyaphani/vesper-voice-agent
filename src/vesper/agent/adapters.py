@@ -44,9 +44,11 @@ from typing import Any
 from langchain_core.tools import StructuredTool
 from pydantic import BaseModel
 
+from ..config import ModelConfig, ProfileConfig
 from ..handlers.ctx import Turn
 from ..handlers.dispatcher import Dispatcher
 from ..handlers.registry import Handler, Registry
+from .models import filter_handlers_for_model
 
 current_turn_var: ContextVar[Turn | None] = ContextVar("current_turn", default=None)
 
@@ -92,9 +94,16 @@ def tools_for_profile(
     dispatcher: Dispatcher,
     profile: str = "core",
     get_turn: Callable[[], Turn] = current_turn,
+    *,
+    model_cfg: ModelConfig | None = None,
+    profile_cfg: ProfileConfig | None = None,
 ) -> list[StructuredTool]:
-    """Build LangChain tools for every agent-visible handler in `profile`."""
-    return [
-        to_langchain(h, registry, dispatcher, get_turn)
-        for h in registry.agent_tools_for_profile(profile)
-    ]
+    """Build LangChain tools for every agent-visible handler in `profile`.
+
+    When `model_cfg` is supplied, `local_only` handlers (for cloud models)
+    and `deny_tools` entries are removed before the tool list is constructed.
+    """
+    handlers = registry.agent_tools_for_profile(profile)
+    if model_cfg is not None:
+        handlers = filter_handlers_for_model(handlers, model_cfg, profile_cfg)
+    return [to_langchain(h, registry, dispatcher, get_turn) for h in handlers]

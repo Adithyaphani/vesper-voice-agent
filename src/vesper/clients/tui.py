@@ -129,8 +129,9 @@ class VesperTui(App):
             chunk = str(d.get("text", ""))
             if chunk:
                 self._stream_buf += chunk
+                prefix = "vesper [cloud]: " if d.get("cloud") else "vesper: "
                 stream = self.query_one("#stream", Static)
-                stream.update(f"vesper: {self._stream_buf}")
+                stream.update(f"{prefix}{self._stream_buf}")
                 stream.display = True
         elif t == "wake_detected":
             log.write(f"[wake: {d.get('source', 'wake')}]")
@@ -142,7 +143,12 @@ class VesperTui(App):
             )
         elif t == "answer":
             self._clear_stream()
-            log.write(f"vesper: {d['text']}")
+            mark = (
+                f" [cloud:{d['model']}]"
+                if d.get("cloud") and d.get("model")
+                else (" [cloud]" if d.get("cloud") else "")
+            )
+            log.write(f"vesper{mark}: {d['text']}")
         elif t == "ask_user":
             self._clear_stream()
             log.write(f"vesper asks: {d['question']}")

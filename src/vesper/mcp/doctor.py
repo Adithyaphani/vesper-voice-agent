@@ -158,6 +158,22 @@ def run_doctor(
                             f"keyring secret for {env_key} ({secret_name!r}) is missing",
                         )
                     )
+        for pattern, rule in srv.tools.items():
+            rule_profiles = rule.profiles if rule.profiles is not None else srv.profiles
+            if (
+                "browser" in rule_profiles
+                and any(kind == "url" for kind in rule.args.values())
+                and not rule.domains
+            ):
+                issues.append(
+                    DoctorIssue(
+                        "error",
+                        name,
+                        "browser_missing_domains",
+                        f"browser-profile tool rule {pattern!r} declares a url argument "
+                        "without a domains allowlist (ADR 0007); matching tools stay hidden",
+                    )
+                )
         if unreviewed_counts:
             unreviewed_total += int(unreviewed_counts.get(name, 0))
 

@@ -211,6 +211,7 @@ class Handler:
     describe: Callable[[dict[str, Any]], str | Awaitable[str]] | None = None
     needs: tuple[str, ...] = ()  # required desktop adapter names (Step 5)
     self_confirms: bool = False
+    local_only: bool = False
     typed_args: dict[str, str] = field(default_factory=dict)  # arg_name -> "url"|"path"
     url_domains: tuple[str, ...] = ()
     path_roots: tuple[str, ...] = ()

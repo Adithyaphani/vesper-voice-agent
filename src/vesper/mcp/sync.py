@@ -179,6 +179,16 @@ def build_mcp_handlers(
             visible = False
             hidden_reason = "undeclared_sensitive_arg"
 
+        # ADR 0007: browser-profile servers with url arguments must declare a `domains` allowlist.
+        if (
+            "browser" in profiles
+            and rule is not None
+            and any(kind == "url" for kind in rule.args.values())
+            and not rule.domains
+        ):
+            visible = False
+            hidden_reason = "browser_missing_domains"
+
         if not visible and hidden_reason is not None:
             reasons[hidden_reason] += 1
 

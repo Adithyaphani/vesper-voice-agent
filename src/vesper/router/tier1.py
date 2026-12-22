@@ -60,61 +60,8 @@ log = logging.getLogger(__name__)
 
 MIN_LITERAL_MARGIN = 3
 
-# Action verbs that signal a second command after a connector inside a greedy {text}/{query} slot.
-_COMMAND_VERBS: tuple[str, ...] = (
-    "remind",
-    "open",
-    "close",
-    "set",
-    "turn",
-    "switch",
-    "play",
-    "pause",
-    "stop",
-    "resume",
-    "mute",
-    "unmute",
-    "skip",
-    "next",
-    "previous",
-    "list",
-    "show",
-    "find",
-    "search",
-    "copy",
-    "move",
-    "rename",
-    "delete",
-    "trash",
-    "cancel",
-    "snooze",
-    "undo",
-    "lock",
-    "snap",
-    "tile",
-    "maximize",
-    "minimize",
-    "restore",
-    "focus",
-    "take",
-    "start",
-    "check",
-    "tell",
-    "what",
-    "whats",
-    "how",
-    "calculate",
-    "convert",
-    "increase",
-    "decrease",
-    "raise",
-    "lower",
-    "dim",
-    "brighten",
-)
 
-
-def _compile_slot_compound_re(connectors: Sequence[str]) -> re.Pattern[str] | None:
+def _compile_connector_re(connectors: Sequence[str]) -> re.Pattern[str] | None:
     conn_alts: list[str] = []
     for raw_c in connectors:
         norm_c = normalize(raw_c)
@@ -123,9 +70,8 @@ def _compile_slot_compound_re(connectors: Sequence[str]) -> re.Pattern[str] | No
         conn_alts.append(r"\s+".join(re.escape(t) for t in norm_c.split()))
     if not conn_alts:
         return None
-    verb_alt = "|".join(re.escape(v) for v in _COMMAND_VERBS)
     conn_alt = "|".join(conn_alts)
-    return re.compile(rf"(?:^|\s)(?:{conn_alt})\s+(?:{verb_alt})\b", re.IGNORECASE)
+    return re.compile(rf"(?:^|\s)(?:{conn_alt})(?:\s|$)", re.IGNORECASE)
 
 
 class Tier1Router:
@@ -142,6 +88,7 @@ class Tier1Router:
         guards: dict[str, Callable[[], Awaitable[bool] | bool]] | None = None,
         connectors: Sequence[str] | None = None,
         clock: Callable[[], datetime] | None = None,
+        file_name_exists: Callable[[str], Awaitable[bool] | bool] | None = None,
     ):
         """Initialise the Tier-1 router with compiled intents, slots, `select_s` (seconds), and guards."""
         self.intents = intents
@@ -150,28 +97,40 @@ class Tier1Router:
         self.bus = bus
         self.select_s = select_s
         self.guards = dict(guards or {})
-        self._slot_compound_re = _compile_slot_compound_re(
+        self._connector_re = _compile_connector_re(
             DEFAULT_CONNECTORS if connectors is None else connectors
         )
         self._clock = clock
+        self._file_name_exists = file_name_exists
 
-    def _should_fall_through_to_agent(
+    async def _should_fall_through_to_agent(
         self, intent: CompiledIntent, raw_slots: dict[str, str]
     ) -> bool:
         """Return True if a Tier-1 candidate should fall through directly to Tier 3.
 
-        1. `{text}` / `{query}` slots containing a connector followed by a command verb.
+        1. Any connector inside a `{text}` or `{query}` slot falls through to the
+           agent, except `files.search` when the whole query matches an indexed
+           file name (`_` and `-` treated as spaces).
         2. `reminder.create` whose `{when}` is not a time at all (past times still stay Tier 1).
         """
-        if self._slot_compound_re is not None:
+        if self._connector_re is not None:
             for slot_name, raw_val in raw_slots.items():
                 spec = intent.slots.get(slot_name)
                 if (
                     spec is not None
                     and spec.type == "text"
                     and slot_name in ("text", "query")
-                    and self._slot_compound_re.search(raw_val) is not None
+                    and self._connector_re.search(raw_val) is not None
                 ):
+                    if (
+                        intent.definition.id == "files.search"
+                        and self._file_name_exists is not None
+                    ):
+                        matched = self._file_name_exists(raw_val)
+                        if inspect.isawaitable(matched):
+                            matched = await matched
+                        if matched:
+                            continue
                     return True
         if intent.definition.id == "reminder.create" and "when" in raw_slots:
             now = (
@@ -217,7 +176,7 @@ class Tier1Router:
         viable: list[int] = []
         saw_ambiguous = False
         for lit_len, intent, raw_slots in matches:
-            if self._should_fall_through_to_agent(intent, raw_slots):
+            if await self._should_fall_through_to_agent(intent, raw_slots):
                 continue
             ok = True
             for slot_name, raw_val in raw_slots.items():
@@ -311,7 +270,7 @@ class Tier1Router:
         viable: list[tuple[int, CompiledIntent, dict[str, str], dict[str, Any]]] = []
         skip_tier2 = False
         for lit_len, intent, raw_slots in matches:
-            if self._should_fall_through_to_agent(intent, raw_slots):
+            if await self._should_fall_through_to_agent(intent, raw_slots):
                 skip_tier2 = True
                 continue
             outcomes: dict[str, Any] = {}

@@ -20,7 +20,11 @@ from vesper.trace import Trace
 from vesper.turn_log import build_turn_record
 
 
-async def _make_tier1(clock_iso: str = "2026-12-22T22:00:00+05:30") -> Tier1Router:
+async def _make_tier1(
+    clock_iso: str = "2026-12-22T22:00:00+05:30",
+    *,
+    indexed_names: set[str] | None = None,
+) -> Tier1Router:
     bus = EventBus()
     sm = StateMachine(bus)
     prompts = Prompts(bus, sm)
@@ -65,7 +69,15 @@ async def _make_tier1(clock_iso: str = "2026-12-22T22:00:00+05:30") -> Tier1Rout
     )
     intents = load_intents(None, reg, sreg, skip_files=skip)
     fixed = datetime.fromisoformat(clock_iso)
-    return Tier1Router(intents, sreg, prompts, bus, clock=lambda: fixed)
+    names = indexed_names or set()
+    return Tier1Router(
+        intents,
+        sreg,
+        prompts,
+        bus,
+        clock=lambda: fixed,
+        file_name_exists=(lambda q: q.strip().lower() in names) if names else None,
+    )
 
 
 async def test_tier1_reminder_non_time_falls_through_skip_tier2():
@@ -87,7 +99,7 @@ async def test_tier1_reminder_past_time_stays_tier1():
 
 
 async def test_tier1_compound_slot_falls_through_while_salt_and_pepper_stays():
-    router = await _make_tier1()
+    router = await _make_tier1(indexed_names={"salt and pepper"})
 
     dec_compound = await router.route(
         Turn(

@@ -444,9 +444,12 @@ async def test_tier1_full_utterance_match_and_slot_connector(tmp_path):
             "[Desktop Entry]\nType=Application\nName=Firefox\nExec=firefox\n",
             encoding="utf-8",
         )
+        docs_dir = tmp_path / "docs"
+        docs_dir.mkdir()
+        (docs_dir / "salt and pepper.txt").write_text("recipe", encoding="utf-8")
         store = EntityStore(
             apps=AppIndex(app_dirs=[apps_dir], desktop_override="KDE"),
-            files=FileIndex(db, roots=[], deny_paths=[], deny_names=[]),
+            files=FileIndex(db, roots=[str(docs_dir)], deny_paths=[], deny_names=[]),
             music=MusicIndex(
                 music_dirs=[],
                 video_dirs=[],
@@ -481,7 +484,13 @@ async def test_tier1_full_utterance_match_and_slot_connector(tmp_path):
             | SCHEDULER_INTENT_FILES
             | COMMAND_SESSION_INTENT_FILES,
         )
-        router = Tier1Router(intents, slot_reg, prompts, bus)
+        router = Tier1Router(
+            intents,
+            slot_reg,
+            prompts,
+            bus,
+            file_name_exists=store.files.has_exact_name,
+        )
 
         dec1 = await router.route(
             Turn(id="c1", utterance="what is the time and what is today's day")
