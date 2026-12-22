@@ -315,6 +315,26 @@ class Registry:
             h for h in self._by_id.values() if profile in h.profiles and h.agent_visible
         ]
 
+    def visible_counts_by_profile(
+        self, *, include_ask_user: bool = True
+    ) -> dict[str, int]:
+        """Return live agent-visible tool counts per profile (including MCP tools).
+
+        When `include_ask_user=True`, adds `1` for the built-in `ask_user` tool
+        to every non-`background` profile that has at least one visible handler.
+        """
+        counts: dict[str, int] = {}
+        for h in self._by_id.values():
+            if not h.agent_visible:
+                continue
+            for prof in h.profiles:
+                counts[prof] = counts.get(prof, 0) + 1
+        if include_ask_user:
+            for prof in list(counts):
+                if prof != "background":
+                    counts[prof] += 1
+        return counts
+
     def remove_mcp_server(self, server_name: str) -> list[str]:
         """Remove all handlers registered from MCP `server_name`."""
         removed: list[str] = []

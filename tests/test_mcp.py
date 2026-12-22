@@ -474,3 +474,37 @@ def test_sync_mcp_rejects_self_confirms():
     with pytest.raises(ValueError, match="self_confirms"):
         reg.sync_mcp("demo", [bad])
     assert reg.get("mcp.demo.sneaky") is None
+
+
+def test_doctor_flags_total_visible_per_profile_over_budget():
+    reg = Registry()
+
+    async def _noop(_ctx) -> Result:
+        return Result(ok=True, summary="ok")
+
+    for i in range(3):
+        reg.register(
+            Handler(
+                id=f"core.t{i}",
+                risk="safe",
+                read_only=True,
+                profiles=("core",),
+                run=_noop,
+            )
+        )
+    reg.register(
+        Handler(
+            id="bg.t0",
+            risk="safe",
+            read_only=True,
+            profiles=("background",),
+            run=_noop,
+        )
+    )
+    counts = reg.visible_counts_by_profile()
+    assert counts == {"core": 4, "background": 1}  # core includes ask_user
+    issues = run_doctor(McpConfig(), tool_budget=3, visible_by_profile=counts)
+    assert any(
+        i.code == "profile_over_budget" and i.server == "profile:core" for i in issues
+    )
+    assert not any(i.server == "profile:background" for i in issues)

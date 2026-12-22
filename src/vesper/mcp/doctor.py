@@ -65,6 +65,7 @@ def run_doctor(
     cfg: McpConfig,
     *,
     tool_budget: int = 58,
+    visible_by_profile: dict[str, int] | None = None,
     unreviewed_counts: dict[str, int] | None = None,
 ) -> list[DoctorIssue]:
     """Inspect `cfg` and return all detected configuration/runtime issues."""
@@ -160,6 +161,17 @@ def run_doctor(
         if unreviewed_counts:
             unreviewed_total += int(unreviewed_counts.get(name, 0))
 
+    if visible_by_profile:
+        for prof, total in sorted(visible_by_profile.items()):
+            if total > tool_budget:
+                issues.append(
+                    DoctorIssue(
+                        "warn",
+                        f"profile:{prof}",
+                        "profile_over_budget",
+                        f"profile {prof!r} has {total} visible tools, exceeding tool_budget={tool_budget}",
+                    )
+                )
     if unreviewed_counts and unreviewed_total > tool_budget:
         issues.append(
             DoctorIssue(

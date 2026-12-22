@@ -39,11 +39,13 @@ References:
 
 import argparse
 import asyncio
+import contextlib
 import getpass
 import json
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import httpx
 import websockets
@@ -355,6 +357,130 @@ def voiceprint_cmd(action: str) -> int:
     return 1
 
 
+async def _collect_live_profile_counts(
+    app_cfg: Any, mcp_cfg: Any
+) -> tuple[dict[str, int], dict[str, int]]:
+    """Build the real core registry plus enabled MCP servers and return `(visible_by_profile, unreviewed_counts)`."""
+    import tempfile
+
+    from ..backends.fake import FakeWindowManager
+    from ..backends.kde.brightness import (
+        has_powerdevil_brightness,
+        has_system_backlight,
+    )
+    from ..backends.select import select_backend
+    from ..bus import EventBus
+    from ..db import Db
+    from ..files.workingset import WorkingSet
+    from ..handlers.audit import AuditLog
+    from ..handlers.dispatcher import Dispatcher
+    from ..handlers.files import register_file_handlers, register_undo_handler
+    from ..handlers.placeholders import register_placeholders
+    from ..handlers.registry import Registry
+    from ..handlers.reminders import register_reminder_handlers
+    from ..handlers.session import register_session_handlers
+    from ..handlers.system import (
+        register_calc_handlers,
+        register_system_handlers,
+        register_time_handlers,
+    )
+    from ..handlers.undo import UndoLog
+    from ..handlers.windows import register_window_handlers
+    from ..index.apps import AppIndex
+    from ..index.bookmarks import BookmarkIndex
+    from ..index.files import FileIndex
+    from ..index.music import MusicIndex
+    from ..index.recents import RecentIndex
+    from ..index.store import EntityStore
+    from ..mcp import McpHost
+    from ..prompts import Prompts
+    from ..sched.prefs import Prefs
+    from ..sched.runner import JobRunner
+    from ..sched.store import JobStore
+    from ..session_ids import SessionIds
+    from ..state import StateMachine
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tp = Path(tmp)
+        db = Db(tp / "vesper.db")
+        await db.open()
+        bus = EventBus()
+        sm = StateMachine(bus)
+        prompts = Prompts(bus, sm)
+        sessions = SessionIds()
+        prefs = Prefs(db)
+        job_store = JobStore(db)
+
+        async def _noop(_j: Any, _l: Any) -> None:
+            return None
+
+        job_runner = JobRunner(job_store, bus, app_cfg.scheduler, notifier=_noop)
+        ws = WorkingSet()
+        store = EntityStore(
+            apps=AppIndex(app_dirs=[], desktop_override="KDE"),
+            files=FileIndex(db, roots=[], deny_paths=[], deny_names=[]),
+            music=MusicIndex(
+                music_dirs=[],
+                video_dirs=[],
+                allowed_roots=[],
+                deny_paths=[],
+                deny_names=[],
+            ),
+            bookmarks=BookmarkIndex(enabled=False),
+            recents=RecentIndex(
+                db, roots=[], deny_paths=[], deny_names=[], xbel_path=tp / "none"
+            ),
+        )
+
+        async def _fake_runner(*_a: Any, **_kw: Any) -> tuple[int, str, str]:
+            return 0, "", ""
+
+        backlight_ok = has_system_backlight() or has_powerdevil_brightness()
+        _d, backends = select_backend(
+            override=app_cfg.desktop.override,
+            env_desktop="KDE",
+            runner=_fake_runner,
+            has_backlight=backlight_ok,
+            windows=FakeWindowManager([]),
+        )
+        reg = Registry()
+        undo = UndoLog(db)
+        disp = Dispatcher(reg, prompts, bus, AuditLog(db), undo)
+        register_time_handlers(reg)
+        register_calc_handlers(reg)
+        register_placeholders(
+            reg,
+            skip_search_files=app_cfg.features.files,
+            skip_set_reminder=app_cfg.features.scheduler,
+        )
+        register_session_handlers(reg, sessions)
+        if app_cfg.features.system_handlers:
+            register_system_handlers(reg, backends, store, app_cfg)
+        if app_cfg.features.windows:
+            register_window_handlers(reg, backends)
+        if app_cfg.features.files:
+            register_file_handlers(
+                reg, store, ws, app_cfg, backends, trash_dir=tp / "Trash"
+            )
+            register_undo_handler(reg, disp, undo)
+        if app_cfg.features.scheduler:
+            register_reminder_handlers(reg, prefs, job_store, job_runner)
+        reg.apply_backend(backends)
+
+        unreviewed: dict[str, int] = {}
+        host = McpHost(mcp_cfg, reg)
+        try:
+            for sname in mcp_cfg.enabled_servers():
+                with contextlib.suppress(Exception):
+                    await host.ensure(sname, apply_immediately=True)
+            for row in host.status():
+                unreviewed[row["name"]] = int(row.get("unreviewed", 0))
+            return reg.visible_counts_by_profile(), unreviewed
+        finally:
+            await host.close_all()
+            await db.close()
+
+
 def mcp_cmd(action: str, name: str | None = None) -> int:
     """Manage and inspect MCP servers configured in `~/.config/vesper/mcp.toml`."""
     from ..config import load_config
@@ -403,7 +529,19 @@ def mcp_cmd(action: str, name: str | None = None) -> int:
         return asyncio.run(_probe())
     if action == "doctor":
         app_cfg = load_config()
-        issues = run_doctor(cfg, tool_budget=app_cfg.models.local.tool_budget)
+        visible_by_profile, unreviewed_counts = asyncio.run(
+            _collect_live_profile_counts(app_cfg, cfg)
+        )
+        for prof, count in sorted(visible_by_profile.items()):
+            print(
+                f"profile={prof:12} visible_tools={count} (budget={app_cfg.models.local.tool_budget})"
+            )
+        issues = run_doctor(
+            cfg,
+            tool_budget=app_cfg.models.local.tool_budget,
+            visible_by_profile=visible_by_profile,
+            unreviewed_counts=unreviewed_counts,
+        )
         if not issues:
             print("mcp doctor: OK (no issues found)")
             return 0
