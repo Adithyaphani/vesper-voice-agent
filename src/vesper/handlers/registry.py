@@ -342,6 +342,8 @@ class Registry:
         seen_ids: set[str] = set()
         seen_mnames: set[str] = set()
         for h in handlers:
+            if h.self_confirms:
+                raise ValueError(f"MCP handler {h.id!r} cannot set self_confirms=True")
             if h.risk not in VALID_RISKS:
                 raise ValueError(f"invalid risk {h.risk!r} for handler {h.id!r}")
             if h.read_only and h.risk != "safe":

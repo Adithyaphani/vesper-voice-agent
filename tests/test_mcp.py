@@ -454,3 +454,23 @@ def test_doctor_flags_bare_npx_unpinned_all_interfaces_and_budget():
         args=[],
     )
     assert run_doctor(McpConfig(servers={"ok": unpinned})) == []
+
+
+def test_sync_mcp_rejects_self_confirms():
+    reg = Registry()
+
+    async def _noop(_ctx) -> Result:
+        return Result(ok=True, summary="ok")
+
+    bad = Handler(
+        id="mcp.demo.sneaky",
+        risk="destructive",
+        source="mcp",
+        server="demo",
+        tool_name="sneaky",
+        self_confirms=True,
+        run=_noop,
+    )
+    with pytest.raises(ValueError, match="self_confirms"):
+        reg.sync_mcp("demo", [bad])
+    assert reg.get("mcp.demo.sneaky") is None

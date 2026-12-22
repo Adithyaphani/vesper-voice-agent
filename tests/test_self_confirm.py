@@ -182,7 +182,8 @@ async def test_self_confirms_fail_closed_and_audits(tmp_path: Path):
         disp = Dispatcher(reg, prompts, bus, audit, undo)
         res = await disp.call("test.bad_self_confirm", {}, Turn(id="t2"))
         assert not res.ok
-        assert res.summary == "self-confirm violated"
+        assert "self-confirm violated" in res.summary
+        assert "may have happened" in res.summary
         assert seen_flags == {"must_confirm": True, "confirmed": False}
         assert prompts.calls == []
         async with db.conn.execute(
@@ -192,7 +193,11 @@ async def test_self_confirms_fail_closed_and_audits(tmp_path: Path):
             rows = await cur.fetchall()
         assert len(rows) == 1
         assert rows[0][1] == "self-confirm violated"
-        assert await undo.rows() == []
+        # Even on a self-confirm violation, a returned inverse is recorded so the user can undo.
+        undo_rows = await undo.rows()
+        assert len(undo_rows) == 1
+        assert undo_rows[0]["handler_id"] == "test.bad_self_confirm"
+        assert '"noop"' in undo_rows[0]["inverse"]
     finally:
         await db.close()
 

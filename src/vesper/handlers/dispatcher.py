@@ -207,7 +207,24 @@ class Dispatcher:
                 "self-confirm violated",
                 extra={"data": {"tool": h.id, "turn_id": turn.id}},
             )
-            return await self._refuse(turn, h, validated_args, "self-confirm violated")
+            if record_undo and result.inverse is not None:
+                try:
+                    await self.undo.push(turn, h.id, result.inverse)
+                except Exception:
+                    log.exception("undo push failed", extra={"data": {"tool": h.id}})
+                    self.bus.emit(
+                        Event(
+                            type=EventType.HEALTH,
+                            data={"component": "db", "status": "degraded"},
+                        )
+                    )
+            err = Result.error_(
+                "self-confirm violated: confirmation was bypassed and the action may have happened"
+            )
+            await self._write_audit(
+                turn, h, validated_args, err, refused="self-confirm violated"
+            )
+            return err
 
         if h.untrusted_output:
             turn.saw_untrusted = True
