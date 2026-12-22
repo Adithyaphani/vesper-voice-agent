@@ -66,7 +66,7 @@ from ..prompts import PromptAborted, Prompts
 from ..protocol import Event, EventType, action_done
 from .audit import AuditLog
 from .ctx import HandlerContext, Turn
-from .registry import Handler, Registry
+from .registry import Handler, Registry, expand_profile
 from .result import Result
 from .undo import UndoLog
 from .validators import (
@@ -142,7 +142,7 @@ class Dispatcher:
         h = self.registry.get(tool_id)
         if h is None:
             return Result.error_("I don't have that tool")
-        if turn.profile not in h.profiles:
+        if not any(p in h.profiles for p in expand_profile(turn.profile)):
             return await self._refuse(turn, h, args, "not available in this profile")
         if turn.profile == "background" and not (h.read_only and h.risk == "safe"):
             return await self._refuse(
@@ -240,23 +240,40 @@ class Dispatcher:
         try:
             async with asyncio.timeout(h.timeout_s) as cm:
                 ctx.bind_timeout(cm)
-                for host in first_visit_hosts:
-                    if not await ctx.confirm(f"Allow visiting {host}?", risk=h.risk):
+                confirm_action = needs_confirm and not h.self_confirms
+                if first_visit_hosts or confirm_action:
+                    if confirm_action:
+                        action_text = (
+                            h.describe(validated_args)
+                            if h.describe
+                            else f"{h.id} {validated_args}"
+                        )
+                        if inspect.isawaitable(action_text):
+                            action_text = await action_text
+                    else:
+                        action_text = ""
+                    if first_visit_hosts and confirm_action:
+                        hosts_label = ", ".join(first_visit_hosts)
+                        prefix = (
+                            "Based on content I read, allow"
+                            if turn.saw_untrusted
+                            else "Allow"
+                        )
+                        prompt_text = (
+                            f"{prefix} visiting {hosts_label} to {action_text}?"
+                        )
+                    elif first_visit_hosts:
+                        hosts_label = ", ".join(first_visit_hosts)
+                        prompt_text = f"Allow visiting {hosts_label}?"
+                    else:
+                        prompt_text = str(action_text)
+                    if not await ctx.confirm(prompt_text, risk=h.risk):
                         return await self._refuse(
                             turn, h, validated_args, "not confirmed"
                         )
-                    self._visited_domains.setdefault(turn.session_id, set()).add(host)
-                if needs_confirm and not h.self_confirms:
-                    text = (
-                        h.describe(validated_args)
-                        if h.describe
-                        else f"{h.id} {validated_args}"
-                    )
-                    if inspect.isawaitable(text):
-                        text = await text
-                    if not await ctx.confirm(text, risk=h.risk):
-                        return await self._refuse(
-                            turn, h, validated_args, "not confirmed"
+                    if first_visit_hosts:
+                        self._visited_domains.setdefault(turn.session_id, set()).update(
+                            first_visit_hosts
                         )
                 result = await h.run(ctx, **validated_args)
         except TimeoutError:

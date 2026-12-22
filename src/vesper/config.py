@@ -213,6 +213,25 @@ class ModelsConfig(BaseModel):
     local: LocalModelConfig = Field(default_factory=LocalModelConfig)
 
 
+VALID_PROFILES: tuple[str, ...] = ("core", "workspace", "background", "browser")
+
+
+class ProfileConfig(BaseModel):
+    """Configuration for a single execution profile (`[profiles.<name>]`)."""
+
+    model: str = "local"
+    escalate: str = "never"
+
+
+class ProfilesConfig(BaseModel):
+    """Declared execution profiles (`core`, `workspace`, `background`, `browser`)."""
+
+    core: ProfileConfig = Field(default_factory=ProfileConfig)
+    workspace: ProfileConfig = Field(default_factory=ProfileConfig)
+    background: ProfileConfig = Field(default_factory=ProfileConfig)
+    browser: ProfileConfig = Field(default_factory=ProfileConfig)
+
+
 class SessionConfig(BaseModel):
     """Idle, safety-cap, and context-rollover settings for conversation and command sessions."""
 
@@ -292,6 +311,7 @@ class Config(BaseModel):
     wakeword: Wakeword = Field(default_factory=Wakeword)
     llm: Llm = Field(default_factory=Llm)
     models: ModelsConfig = Field(default_factory=ModelsConfig)
+    profiles: ProfilesConfig = Field(default_factory=ProfilesConfig)
     api: Api = Field(default_factory=Api)
     features: Features = Field(default_factory=Features)
     files: FilesConfig = Field(default_factory=FilesConfig)

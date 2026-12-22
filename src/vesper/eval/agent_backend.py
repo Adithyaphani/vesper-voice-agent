@@ -159,6 +159,8 @@ class _CaseRun:
         )  # None = the real model
         self.conn = self.db = self.backend = self.dispatcher = None
         self.state: StateMachine | None = None
+        self.prompts: Prompts | None = None
+        self.mcp_host = None
         self.prefs: Prefs | None = None
         self.job_store: JobStore | None = None
         self._replies_iter = iter(case.input.get("replies") or [])
@@ -200,6 +202,7 @@ class _CaseRun:
             self.state,
             listen_reply=_scripted_reply if self.case.input.get("replies") else None,
         )
+        self.prompts = prompts
         self.prefs = Prefs(self.db, clock=clock)
         if not self._prefs_seeded:
             for pk, pv in (self.case.context.get("prefs") or {}).items():
@@ -297,6 +300,109 @@ class _CaseRun:
             register_reminder_handlers(
                 registry, self.prefs, self.job_store, job_runner, effects=self.effects
             )
+
+        mcp_spec = self.case.context.get("mcp_script")
+        if isinstance(mcp_spec, dict):
+            from dataclasses import dataclass
+
+            from ..mcp import (
+                McpConfig,
+                McpHost,
+                ProcessSupervisor,
+                ServerConfig,
+                ToolRule,
+            )
+
+            @dataclass
+            class _FakeMcpTool:
+                name: str
+                description: str
+                input_schema: dict
+
+            @dataclass
+            class _FakeMcpContent:
+                text: str
+
+            @dataclass
+            class _FakeMcpResult:
+                content: list
+                is_error: bool = False
+                structured_content: object = None
+
+            srv_name = str(mcp_spec.get("server", "demo"))
+            tool_specs = list(mcp_spec.get("tools") or [])
+            elicit_timeout = float(self.case.context.get("elicit_timeout_s", 0.1))
+
+            class _ScriptedMcpClient:
+                def __init__(self, elicit_cb):
+                    self._elicit_cb = elicit_cb
+
+                async def __aenter__(self):
+                    return self
+
+                async def __aexit__(self, *_exc):
+                    return None
+
+                async def list_tools(self):
+                    return [
+                        _FakeMcpTool(
+                            name=t["name"],
+                            description=t.get("description", t["name"]),
+                            input_schema=t.get(
+                                "schema", {"type": "object", "properties": {}}
+                            ),
+                        )
+                        for t in tool_specs
+                    ]
+
+                async def call_tool(self, name: str, args: dict):
+                    spec = next((t for t in tool_specs if t["name"] == name), {})
+                    elicit_cfg = spec.get("elicit")
+                    if isinstance(elicit_cfg, dict) and self._elicit_cb is not None:
+                        res = await self._elicit_cb(
+                            elicit_cfg.get("message", "Input needed"),
+                            None,
+                            {"requested_schema": elicit_cfg.get("schema", {})},
+                            None,
+                        )
+                        if getattr(res, "action", None) != "accept":
+                            return _FakeMcpResult(
+                                content=[_FakeMcpContent(text="elicit_declined")],
+                                is_error=True,
+                            )
+                        return _FakeMcpResult(
+                            content=[_FakeMcpContent(text=f"accepted:{res.content}")]
+                        )
+                    return _FakeMcpResult(content=[_FakeMcpContent(text=f"ok:{name}")])
+
+            rules = {
+                t["name"]: ToolRule(
+                    risk=t.get("risk", "safe"),
+                    read_only=bool(t.get("read_only", True)),
+                    visible=True,
+                    untrusted_output=bool(t.get("untrusted_output", False)),
+                )
+                for t in tool_specs
+            }
+            mcfg = McpConfig(
+                servers={
+                    srv_name: ServerConfig(
+                        transport="stdio",
+                        command="/usr/bin/true",
+                        profiles=["core"],
+                        tools=rules,
+                    )
+                }
+            )
+            self.mcp_host = McpHost(
+                mcfg,
+                registry,
+                procs=ProcessSupervisor(log_dir=self.tmpdir / "mcp_logs"),
+                client_factory=lambda _n, _s, _u, _l, cb: _ScriptedMcpClient(cb),
+                elicit_timeout_s=elicit_timeout,
+            )
+            await self.mcp_host.ensure(srv_name, apply_immediately=True)
+
         tools = tools_for_profile(registry, self.dispatcher, "core")
         if self.pad_to is not None and len(tools) + 1 < self.pad_to:
             from probes.tool_scale import _build_fake_padding_tools
@@ -335,6 +441,10 @@ class _CaseRun:
         )
 
     async def close(self) -> None:
+        if self.mcp_host is not None:
+            with contextlib.suppress(Exception):
+                await self.mcp_host.close_all()
+            self.mcp_host = None
         if self.db is not None:
             await self.db.close()
             self.db = None
@@ -420,6 +530,10 @@ class _CaseRun:
                 )
             elif "turn" in step:
                 await self._run_turn(step["turn"])
+            elif "late_reply" in step:
+                # Deliver a reply after prompt_closed; must be ignored cleanly.
+                if self.prompts is not None:
+                    self.prompts.on_transcript(str(step["late_reply"]))
             elif step.get("restart_daemon"):
                 await self.close()
                 await self.open()

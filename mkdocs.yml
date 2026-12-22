@@ -74,3 +74,4 @@ nav:
       - ADR 0004 — Wayland Input Injection: adr/0004-input-injection.md
       - ADR 0005 — Speaker Verification: adr/0005-speaker-verification.md
       - ADR 0006 — Local Router & Offline STT: adr/0006-local-models.md
+      - ADR 0007 — MCP Typed Arguments: adr/0007-mcp-typed-arguments.md

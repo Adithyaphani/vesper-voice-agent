@@ -29,6 +29,7 @@ from .config import (
     save_mcp_config,
 )
 from .doctor import DoctorIssue, run_doctor
+from .elicitation import active_handler_ctx, handle_elicitation, is_secret_elicitation
 from .host import McpHost
 from .procs import ProcessSupervisor
 from .sync import sync_mcp_tools
@@ -43,6 +44,9 @@ __all__ = [
     "ProcessSupervisor",
     "ServerConfig",
     "ToolRule",
+    "active_handler_ctx",
+    "handle_elicitation",
+    "is_secret_elicitation",
     "load_mcp_config",
     "mask_env",
     "resolve_env",

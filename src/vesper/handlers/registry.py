@@ -59,7 +59,20 @@ from .result import Result
 log = logging.getLogger(__name__)
 
 VALID_RISKS = ("safe", "reversible", "destructive", "privileged")
+INTERACTIVE_PROFILES: tuple[str, ...] = ("core", "workspace")
 MODEL_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+
+
+def expand_profile(profile: str) -> tuple[str, ...]:
+    """Return the effective profile tuple for `profile`.
+
+    Interactive turns (`"core"` or `"workspace"`) see `core` + `workspace`
+    together (deduplicated); `"background"` and `"browser"` stay separate.
+    """
+    if profile in INTERACTIVE_PROFILES:
+        return INTERACTIVE_PROFILES
+    return (profile,)
+
 
 _FORBIDDEN_AGENT_ARG_NAMES = frozenset(
     {
@@ -313,13 +326,19 @@ class Registry:
         return list(self._by_id.values())
 
     def for_profile(self, profile: str) -> list[Handler]:
-        """Return all handlers permitted in `profile`."""
-        return [h for h in self._by_id.values() if profile in h.profiles]
+        """Return deduplicated handlers permitted in `profile` in insertion order."""
+        allowed = set(expand_profile(profile))
+        return [
+            h for h in self._by_id.values() if any(p in allowed for p in h.profiles)
+        ]
 
     def agent_tools_for_profile(self, profile: str) -> list[Handler]:
-        """Return all `agent_visible` handlers permitted in `profile`."""
+        """Return deduplicated `agent_visible` handlers permitted in `profile`."""
+        allowed = set(expand_profile(profile))
         return [
-            h for h in self._by_id.values() if profile in h.profiles and h.agent_visible
+            h
+            for h in self._by_id.values()
+            if h.agent_visible and any(p in allowed for p in h.profiles)
         ]
 
     def visible_counts_by_profile(
@@ -327,15 +346,22 @@ class Registry:
     ) -> dict[str, int]:
         """Return live agent-visible tool counts per profile (including MCP tools).
 
-        When `include_ask_user=True`, adds `1` for the built-in `ask_user` tool
-        to every non-`background` profile that has at least one visible handler.
+        Interactive `core` counts the combined, deduplicated `core + workspace`
+        tool list (plus `1` for `ask_user` when `include_ask_user=True`).
+        `background` (no `ask_user`) and `browser` stay separate.
         """
         counts: dict[str, int] = {}
+        interactive_ids: set[str] = set()
         for h in self._by_id.values():
             if not h.agent_visible:
                 continue
-            for prof in h.profiles:
+            profs = set(h.profiles)
+            if profs & set(INTERACTIVE_PROFILES):
+                interactive_ids.add(h.id)
+            for prof in profs - set(INTERACTIVE_PROFILES):
                 counts[prof] = counts.get(prof, 0) + 1
+        if interactive_ids:
+            counts["core"] = len(interactive_ids)
         if include_ask_user:
             for prof in list(counts):
                 if prof != "background":

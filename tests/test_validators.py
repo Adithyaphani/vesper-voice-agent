@@ -263,6 +263,70 @@ async def test_dispatcher_url_validation_and_first_visit_session_confirm(
         await db.close()
 
 
+async def test_dispatcher_merges_first_visit_and_risk_into_one_confirm(tmp_path: Path):
+    """A call needing both first-visit domain confirm and risk/untrusted confirm asks ONCE."""
+    db = Db(tmp_path / "vesper.db")
+    await db.open()
+    try:
+        reg = Registry()
+        seen_urls: list[str] = []
+
+        async def _submit(_ctx, url: str) -> Result:
+            seen_urls.append(url)
+            return Result(ok=True, summary=f"submitted {url}")
+
+        reg.register(
+            Handler(
+                id="mcp.browser.submit",
+                risk="destructive",
+                read_only=False,
+                source="mcp",
+                server="browser",
+                tool_name="submit",
+                typed_args={"url": "url"},
+                url_domains=("github.com",),
+                args_model=_UrlArgs,
+                describe=lambda a: f"submit form at {a['url']}",
+                run=_submit,
+            )
+        )
+        # Single "yes" for call 1 (first visit + destructive), single "yes" for call 2 (destructive only).
+        prompts = _FakePrompts([True, True])
+        disp = Dispatcher(
+            reg,
+            prompts,
+            EventBus(),
+            AuditLog(db),
+            UndoLog(db),
+            url_resolver=lambda _h: ["93.184.216.34"],
+        )
+
+        # Call 1: first visit + destructive -> ONE prompt naming host and action
+        r1 = await disp.call(
+            "mcp.browser.submit",
+            {"url": "https://github.com/form"},
+            Turn(id="t1", session_id="s1", saw_untrusted=True),
+        )
+        assert r1.ok
+        assert len(prompts.calls) == 1
+        assert "github.com" in prompts.calls[0]["text"]
+        assert "submit form" in prompts.calls[0]["text"]
+        assert "Based on content I read" in prompts.calls[0]["text"]
+
+        # Call 2 in same session: host already marked visited, only destructive action confirm runs
+        r2 = await disp.call(
+            "mcp.browser.submit",
+            {"url": "https://github.com/form2"},
+            Turn(id="t2", session_id="s1"),
+        )
+        assert r2.ok
+        assert len(prompts.calls) == 2
+        assert "visiting github.com" not in prompts.calls[1]["text"]
+        assert "submit form" in prompts.calls[1]["text"]
+    finally:
+        await db.close()
+
+
 # --- Guide §3.4 undeclared vs declared sensitive MCP arguments ---
 
 

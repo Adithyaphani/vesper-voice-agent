@@ -1,10 +1,10 @@
-# Jarvis Voice Assistant — Implementation Plan v2.0.6
+# Jarvis Voice Assistant — Implementation Plan v2.0.7
 
-Dec 5, 2026 · @Thomas
+Dec 18, 2026 · @Thomas
 
-Six phases build the assistant from an empty repository to the Design v2.0.6 target; each lists tasks, how-tos and a checkable end result. Nothing is copied from v1, but every phase applies the design's "Lessons from v1". Track W (the wake word) already has a trained model and continues as tuning from real-use logs.
+Six phases build the assistant from an empty repository to the Design v2.0.7 target; each lists tasks, how-tos and a checkable end result. Nothing is copied from v1, but every phase applies the design's "Lessons from v1". Track W (the wake word) already has a trained model and continues as tuning from real-use logs.
 
-**Naming.** Jarvis is the project codename and stays in document titles. The code, services and paths use **vesper**: package `vesper`, daemon `vesperd` (`python -m vesper.daemon`), CLI `vesperctl`, `~/.config/vesper/`, `~/.local/share/vesper/`, `~/.local/state/vesper/`, keyring service `vesper`. Phase 1 is closed (see "Phase 1 close-out").
+**Naming.** Jarvis is the project codename and stays in document titles. The code, services and paths use **vesper**: package `vesper`, daemon `vesperd` (`python -m vesper.daemon`), CLI `vesperctl`, `~/.config/vesper/`, `~/.local/share/vesper/`, `~/.local/state/vesper/`, keyring service `vesper`. Phases 1 and 2 are closed (see the two close-out sections); Phase 3 is next.
 
 ## Version history
 
@@ -32,6 +32,10 @@ Six phases build the assistant from an empty repository to the Design v2.0.6 tar
 | 2.0.6 | Dec 5, 2026 | Phase 3 | New task 0, the MCP host and `mcp.toml`, replaces the direct `MultiServerMCPClient` how-to; Workspace becomes the first remote server. The web UI task gains the Tools and servers page and the remaining `vesperctl mcp` commands. The ADK spike only adds `to_adk()`. G3 gains the MCP criteria. |
 | 2.0.6 | Dec 5, 2026 | New section | Skills (after G3, before Phase 4). |
 | 2.0.6 | Dec 5, 2026 | Layout, close-out | `src/vesper/mcp/` and `agent/adapters.py` added; the Phase 1 close-out row "Doc updates" is done. Cloud model provider and ADK design moved to v2.0.7. |
+| 2.0.7 | Dec 18, 2026 | Phase 2 | Phase 2 closed (G2 passed on the dev PC). New "Phase 2 close-out" section: G2 results, as-built deviations, measurements that change Phase 3, and deferred items. Snippets corrected to the built code (Handler fields, `model_name`, `run(ctx, **args)`, the Vosk model, jobs columns). |
+| 2.0.7 | Dec 18, 2026 | Phase 3 | Tasks rewritten (0 to 14): carry-overs, MCP host with `tools_default = "confirm"` (D9, provisional), typed `url` and `path` arguments and a tool-budget gate, model table with a cloud circuit breaker and `local_only`, an ADK spike with Gemini (D8), escalation behind a payoff gate, then Workspace, writes, scheduler, web UI, browser extension, dictation and speaker verification, safety evals, and the laptop session. The ADK how-to now uses Gemini. |
+| 2.0.7 | Dec 18, 2026 | Working agreements, layout | Dev PC is now CachyOS (was Garuda); repository layout shows what exists (`ort.py`, `index/`, `files/`, `sched/`, `backends/`, `prompts.py`, `agent/models.py`, `agent/escalation.py`). llama-server unit matches the current model (`-c 65536`, 100K unmeasured). |
+| 2.0.7 | Dec 18, 2026 | Gates, decisions | G2 recorded as passed with laptop items open; G3 gains the tool budget, typed arguments, cloud breaker, `local_only`, the escalation go/no-go and the ADK ADR. D5 updated; D8 to D10 added. Target design is v2.0.7. |
 
 ## Roadmap at a glance
 
@@ -41,11 +45,11 @@ Effort is relative: S small, M medium, L large, XL extra large. A gate must pass
 
 ## Working agreements
 
-Develop on the Garuda PC, test OS-specific code on the Kubuntu laptop, and keep every new capability behind a config flag that stays off until its exit criteria pass. Effort labels in this plan (S, M, L, XL) are relative sizes, not dates.
+Develop on the dev PC (CachyOS), test OS-specific code on the Kubuntu laptop, and keep every new capability behind a config flag that stays off until its exit criteria pass. Effort labels in this plan (S, M, L, XL) are relative sizes, not dates.
 
 | Machine | Role |
 | --- | --- |
-| Dev PC (Garuda, Arch-based) | Editing, unit tests, eval runs, container builds, TUI and web UI work |
+| Dev PC (CachyOS, Arch-based; Garuda until mid-Phase 2) | Editing, unit tests, eval runs, container builds, TUI and web UI work |
 | Laptop (Kubuntu 26.04, Plasma, dual-boot with Windows) | Runs the daemon; integration tests for audio, D-Bus, KWin, portals and input injection |
 | Google Cloud project (from Phase 3) | OAuth client, Workspace APIs; later the cloud agent |
 
@@ -64,10 +68,16 @@ jarvis/                            # repository folder (codename); the package i
     audio/                         # recorder thread, ring buffer, wake word, VAD
     stt/                           # Sarvam client, local recognizer, circuit breaker
     router/                        # exact and semantic tiers, handler registry
-    agent/                         # backend.py (Protocol), langchain_backend.py, adapters.py, adk_backend.py
-    handlers/                      # registry, tool dispatcher, computer-control adapters, scheduler handlers
+    agent/                         # backend.py (Protocol), langchain_backend.py, adapters.py, adk_backend.py, models.py, escalation.py (Phase 3)
+    backends/                      # desktop adapters (kde/ is built)
+    handlers/                      # registry, tool dispatcher, validators, 14 intent files, computer-control adapters
+    index/                         # entity indexes: apps, files (FTS5), music, bookmarks, recents
+    files/                         # allowed roots, deny list, trash, undo
+    sched/                         # (as built) job store, dispatcher, time parsing, notify and acknowledge
+    prompts.py                     # confirm, select and ask prompts shared by handlers
+    ort.py                         # shared ONNX session options (one thread, no spinning)
     mcp/                           # MCP host, process supervisor, config model (Phase 3)
-    scheduler/                     # job store, dispatcher, outbox, time parsing
+    scheduler/                     # outbox and Gmail send arrive in Phase 3 (the core is in sched/)
     clients/                       # popup/, tui/, web/, cli/
     eval/                          # cases/, runner
   deploy/systemd/                  # user units
@@ -426,7 +436,7 @@ Three v1 lessons are built in here. The timeout path still resumes, with an expl
 Description=llama.cpp server for Vesper
 
 [Service]
-ExecStart=/usr/local/bin/llama-server -hf unsloth/Qwen3.5-9B-GGUF:Q4_K_M --jinja -c 131072 -ngl 99 -fa on -ctk q8_0 -ctv q8_0 --host 127.0.0.1 --port 8080
+ExecStart=/usr/local/bin/llama-server -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M --jinja --cpu-moe -c 65536 -ngl 999 -fa on -ctk q8_0 -ctv q8_0 -np 1 --host 127.0.0.1 --port 8080   # Phase 1 used Qwen3.5-9B Q4_K_M at -c 131072; the 100K target is not yet measured
 Restart=on-failure
 RestartSec=3
 
@@ -529,7 +539,7 @@ Targets set from it are in the Design's Performance section. Asked turns subtrac
 
 ## Phase 2: Local assistant without the LLM
 
-Effort L. Goal: basic computer control and simple reminders work by voice, offline and fast, with no model involved. This is the first phase you will use daily.
+**Closed Dec 18, 2026 (see "Phase 2 close-out"; the text below is the plan as executed).** Effort L. Goal: basic computer control and simple reminders work by voice, offline and fast, with no model involved. This is the first phase you will use daily.
 
 **Tasks**
 
@@ -572,7 +582,7 @@ from typing import Awaitable, Callable
 class Handler:
     id: str                          # volume.up, or mcp.<server>.<tool>
     risk: str                        # safe | reversible | destructive | privileged
-    run: Callable[..., Awaitable["Result"]]
+    run: Callable[..., Awaitable["Result"]]   # run(ctx, **args)
     description: str = ""            # the agent's tool description (docstring for Python)
     args_model: type | None = None   # pydantic model for the arguments
     source: str = "python"           # python | mcp
@@ -580,7 +590,10 @@ class Handler:
     read_only: bool = False          # changes nothing; not the same as safe
     untrusted_output: bool = False   # the result is untrusted text
     server: str | None = None        # MCP only: where the host sends the call
-    tool_name: str | None = None
+    model_name: str = ""             # what the model sees: id with '.' to '_', [a-zA-Z0-9_-]{1,64}
+    describe: Callable[..., str] | None = None   # read-back text for confirmations
+    needs: tuple[str, ...] = ()      # desktop adapters required
+    local_only: bool = False         # never offered to a cloud model
     undo: Callable[..., Awaitable[None]] | None = None
     timeout_s: float = 5.0
     agent_visible: bool = True
@@ -612,7 +625,7 @@ async def call(tool_id, args, turn):
             return refuse("not confirmed")
     try:
         async with asyncio.timeout(h.timeout_s):
-            result = await h.run(**args)
+            result = await h.run(ctx, **args)
     except Exception as e:                                  # errors become results the model can read
         result = Result.error(str(e))
     if h.untrusted_output:
@@ -623,7 +636,7 @@ async def call(tool_id, args, turn):
 def to_langchain(h):
     async def run(**args):
         return await dispatcher.call(h.id, args, turn=current_turn())
-    return StructuredTool.from_function(coroutine=run, name=h.tool_name or h.id,
+    return StructuredTool.from_function(coroutine=run, name=h.model_name,
                                         description=h.description, args_schema=h.args_model)
 ```
 
@@ -654,13 +667,13 @@ import json
 from vosk import Model, KaldiRecognizer
 
 phrases = build_phrases(index)   # templates x real names, plus "[unk]"
-rec = KaldiRecognizer(Model("models/vosk-en-in-small"), 16000, json.dumps(phrases))
+rec = KaldiRecognizer(Model("models/vosk-model-small-en-us-0.15"), 16000, json.dumps(phrases))
 
 if rec.AcceptWaveform(pcm_bytes):
     text = json.loads(rec.Result())["text"]
 ```
 
-There is an Indian-English small model for Vosk; test it against your audio fixtures before choosing. For the VAD, `webrtcvad` is simplest and Silero is more robust; pick by fixture results.
+As built: `vosk-model-small-en-us-0.15` and Silero VAD, chosen by fixture results (ADR 0006); an Indian-English small model for Vosk was not adopted. The grammar is closed and capped at 800 phrases, and a result is accepted only without `[unk]` and with every word at 0.7 confidence or more.
 
 **How to: reminders**
 
@@ -690,11 +703,12 @@ CREATE TABLE jobs (
   due_at_utc TEXT NOT NULL, tz TEXT NOT NULL, rrule TEXT,
   payload TEXT NOT NULL, approval TEXT, idempotency_key TEXT UNIQUE,
   attempts INTEGER DEFAULT 0, max_attempts INTEGER DEFAULT 3,
+  notified_count INTEGER DEFAULT 0, last_notified_utc TEXT,   -- awaiting_ack repeats
   expires_at_utc TEXT, origin TEXT NOT NULL, created_at_utc TEXT NOT NULL
 );
 ```
 
-The dispatcher sleeps until the earliest `due_at_utc` or until a new job wakes it, selects due armed jobs, marks them `in_flight` in the same transaction, runs them, then marks `done` or `failed`. On startup it reconciles any `in_flight` rows: notify jobs re-fire, sends are checked against the outbox first.
+The dispatcher sleeps until the earliest `due_at_utc` or until a new job wakes it, selects due armed jobs, marks them `in_flight` in the same transaction, runs them, then marks `done` or `failed`. On startup it reconciles any `in_flight` rows: notify jobs re-fire, sends are checked against the outbox first. A delivered notify job waits in `awaiting_ack` and repeats every 120 s, up to 5 times, until acknowledged or snoozed.
 
 **How to: input-injection spike.** With a text editor focused on the laptop, run `wdotool type hello` and note whether it works under Plasma. If not, try `ydotool`, which needs its daemon and permission to use `uinput`. Record the result in an ADR; keep the feature flagged off.
 
@@ -715,23 +729,80 @@ Measured criteria: at least 90 percent success on the audio fixtures for the ini
 
 **Pitfalls.** An unbounded phrase list degrades the local recognizer, so cap it and rely on numbered candidates for the rest. File indexes go stale; refresh incrementally and on demand. Some media players do not expose MPRIS. Keep every adapter behind its interface so Windows and Android backends can follow. Never call a handler's `run` directly: every call goes through `dispatcher.call()`, or profiles, confirmation and audit are skipped.
 
+## Phase 2 close-out
+
+Built by the local agent and checked Dec 12 to 18, 2026. Gate G2 passed on the dev PC; the laptop checks are one later session. Router, voice and latency numbers are from the dev PC; the ADR 0003 benchmarks (file index, windows, wake-word impact), the ADR 0005 speed table and the ADR 0006 model comparisons were measured on the laptop, so some laptop checks are already partly done. The detail is in the Design v2.0.7 ("Phase 2 measurements") and in the repository's `docs/adr/` and `test_output/`.
+
+**G2 results**
+
+| Criterion | Result |
+| --- | --- |
+| Offline demo sequence with networking off | Pass (items 1 to 10 of the end result) |
+| At least 90 percent on the audio fixtures | Pass on the fixtures (67 clips, 100% routed). Live use is different: 38.5% of 52 voice commands stayed local, the rest went to Sarvam |
+| Zero wrong actions on the safety cases | Pass, including the held-out router sets (0 wrong actions on 110 and on 40 utterances) |
+| Median tier-1 effect under 500 ms | Pass: 31 ms p50 on a local hit, 277 to 294 ms through the cloud, both from `speech_end` (add the 300 ms hangover for the true end of speech) |
+| Idle CPU unchanged | 0.176 cores with every model loaded (Phase 1: 0.21) |
+| Tests and lint | Clean at close; fault matrix 14 rows, `llama-server` down included |
+
+**As built, compared with the plan**
+
+| Plan said | Built |
+| --- | --- |
+| Handler fields as listed in v2.0.6 | Plus `model_name`, `describe`, `needs`, `local_only`; `run(ctx, **args)` with a context carrying `ask`, `confirm`, `select` |
+| Tool names as handler ids | The model sees `model_name` (dots become underscores) |
+| Indexes in several stores | One SQLite file (`vesper.db`, schema v5) with FTS5; app, music and bookmark indexes in memory |
+| Local recognizer: Vosk, webrtcvad or Silero | Vosk `vosk-model-small-en-us-0.15` with a closed grammar (floor 0.7, 800 phrases); Silero (threshold 0.4, hangover 300 ms) with a soft AGC |
+| Replay a miss into Sarvam | Socket opened at the wake cue; burst replay plus `RealtimeEnd()`; one reconnect |
+| Tier 2: threshold and ask band | `bge-small-en-v1.5`, `accept 0.89`, `ask 0.81`, compound guard, CPU-fingerprinted cache; eligible intents only |
+| Window management by an adapter | KWin scripting over D-Bus (`org.vesper.Bridge`) and `kglobalaccel` (ADR 0003) |
+| Input injection spike | `wdotool` through the RemoteDesktop portal works on Plasma 6 (ADR 0004); flagged off |
+| Speaker verification spike | CAM++, threshold 0.45, opt-in, off (ADR 0005) |
+| Command session | Added exit phrases; ten-minute cap |
+| 14 handler groups | 67 handlers in 14 intent files; `files.list` is missing |
+
+**Measurements that change Phase 3**
+
+- The current model (Qwen4-35B-A3B, CPU experts, `-c 65536`) is about 3.6 times slower than the 9B on typed turns: warm no-tool 2.0 s, tool turns 2.4 to 3.1 s, cold first token 4.2 s. It passes the ask eval at 55 tools. The 9B broke at 13.
+- Voice agent turns took 9.5 s p50 and 18.6 s p95, mostly prompt waits that the log does not subtract.
+- 38.5% local share live against a near-perfect fixture score: tune from live logs.
+- Router: compound commands were swallowed by Tier 2 until the guard; thresholds and the cache fingerprint are described in the Design.
+
+**Deferred**
+
+| Item | Goes to |
+| --- | --- |
+| `files.list` ("what's in Downloads") | Phase 3, task 0 |
+| Whether router-handled turns reach the agent's session memory | Phase 3, task 0 (decide and test) |
+| Log `prompt_tokens` (needs `stream_options={"include_usage": True}`) and agent voice latency with prompt waits subtracted | Phase 3, task 0 |
+| 20-voice-turn baseline on the current model, and measure 100K against 65K context | Phase 3, task 0 |
+| ADR 0001 addendum for the current model | Phase 3, task 0 |
+| Laptop session: wake stride marks, model fit, idle CPU, voice baseline, brightness hardware, Vosk model sync | Laptop session |
+| Speech-improvement spike (larger Vosk, Whisper small), live Tier-2 recalibration, "hey Jasper" retrain | After Phase 3 task 0, as time allows |
+| ADR cleanups: 0003 benchmark wording and `watchdog` against mtime refresh; 0004 token wording; 0005 false-reject rate and second-person test; 0006 Part 3 (compound guard and exit phrases) and the 0005 and 0004 additions listed in the ADR review | Phase 3, as part of tasks 12 and 0 |
+| Sarvam bills a live socket per connected second: log `socket_connected_s`, close on a local hit, add `stt.early_open`, decide the default from the logs (D11) | Phase 3, task 0 |
+| D4: personal first, open to others after thorough testing | Decided Dec 21; see Design D4 |
+
 ## Phase 3: Smart assistant
 
-Effort XL. Goal: the agent handles open-ended requests, reads Workspace, drafts mail, and runs scheduled sends and briefings safely. The web UI and browser extension arrive here, and the ADK spike gets its verdict.
+Effort XL. Goal: the agent handles open-ended requests, reads Workspace, drafts mail, and runs scheduled sends and briefings safely, on the current local model by default and a cloud model only where a profile opts in. The web UI and browser extension arrive here, and the ADK spike (Gemini) gets its verdict.
 
 **Tasks**
 
-0. **MCP host and config (first).** Build `src/vesper/mcp/` (config model, host, process supervisor, auth, elicitation mapping), `mcp.toml`, review state, and `vesperctl mcp list`, `test`, `reload` and `doctor`. The supervisor learns to route a reply in `AWAITING_REPLY` to an agent resume or to a waiting MCP elicitation. One own FastMCP stdio script proves the custom route.
-1. Define the tool profiles (`core`, `workspace`, `background`, `browser`) and expose agent-visible handlers with JSON schemas generated from handler slots.
-2. Finish `ask_user` and `confirm_request` end to end, with the human-in-the-loop timeout and repeated pause and resume in the eval set.
-3. Set up the Google Cloud project and OAuth; add Calendar (read-only) first as a remote server in `mcp.toml`, then Gmail read and drafts, Drive read, and People.
-4. Add read-back and confirmation for every write, recipient allowlists, and autonomy levels in config.
-5. Extend the scheduler: frozen-action jobs with the outbox and idempotency, Gmail send through the direct API (flagged), the pending-approval queue, agent tasks on the `background` profile, RRULE recurrence, misfire policies, the audit log and the daily digest.
-6. Build the web UI: Live, Jobs, Audit, Settings (with the Tools and servers page and safe `mcp.toml` writes), Health. Add `vesperctl mcp logs`, `restart`, `enable` and `disable` on the same daemon commands, and a conversation history page (titles, reopen, delete).
-7. Build the browser extension with native messaging.
-8. Add dictation and shortcuts through input injection (flagged), with the safeguards from the design.
-9. Run the ADK spike and record the adoption decision. The spike adds only `to_adk()`; the registry, tool dispatcher and MCP host are the same for both backends.
-10. Write prompt-injection and safety eval cases, including `mcp-unlisted-hidden-01`, `mcp-destructive-confirm-01`, `mcp-background-write-refused-01`, `mcp-injection-in-result-01`, `mcp-server-crash-01`, `mcp-elicitation-timeout-01` and `mcp-stateful-session-01`, and make them pass.
+0. **Carry-overs from Phase 2 (first, small).** Add `files.list`. Decide and test whether router-handled turns are written into the agent's session memory (so "undo that" and "what did I just do" work after a router turn). Log `prompt_tokens` (`stream_options={"include_usage": True}`) and agent voice latency with prompt waits subtracted. Measure a 20-voice-turn baseline on the current model, and measure `-c 65536` against the 100K target (memory, speed, ask eval at the full tool list). Write the ADR 0001 addendum for the current model and tag `v2.0.7-p2`.
+1. **MCP host and config.** Build `src/vesper/mcp/` (config model, host, process supervisor, auth, elicitation mapping), `mcp.toml`, review state, and `vesperctl mcp list`, `test`, `reload` and `doctor`. The supervisor learns to route a reply in `AWAITING_REPLY` to an agent resume or to a waiting MCP elicitation. One own FastMCP stdio script proves the custom route. Unreviewed tools register as visible and destructive (`tools_default = "confirm"`, D9).
+2. **Typed arguments and the tool budget.** `args = { url = "url" }` and `{ path = "path" }` in `mcp.toml`, the URL and path validators in the dispatcher (generic, not Playwright-specific), and the rule that a url-like or path-like argument without a declaration keeps its tool hidden. Add the tool-budget gate: the ask eval at the full visible-tool list, recorded per model; the backend refuses a list above the budget.
+3. Define the tool profiles (`core`, `workspace`, `background`, `browser`) and expose agent-visible handlers with JSON schemas generated from handler slots. Finish `ask_user` and `confirm_request` end to end, with the human-in-the-loop timeout and repeated pause and resume in the eval set.
+4. **Model table, breaker and `local_only`.** `[models.<name>]` and `[profiles.<name>]` in config, `agent/models.py`, the cloud circuit breaker, `local_only` and `deny_tools`, the cloud mark in every client, the audit naming the model, daily token cap and keyring keys. Local stays the default; nothing leaves the machine until a profile names a cloud model.
+5. **ADK spike with Gemini.** `AdkBackend` for Gemini (D8), compared with `LangChainBackend` on the same eval set; record the adoption verdict and the OpenAI-compatible fallback decision in an ADR. The spike adds only `to_adk()`.
+6. **Escalation, behind a payoff gate.** Build about 15 hard multi-step eval cases and run them on the local and the cloud model. Build `escalate = never|ask|auto` (`agent/escalation.py`) only if the local model passes under 70% and the cloud model at least 90%; if local passes 85% or more, record "not built" in an ADR and stop. Triggers: explicit request, then failure signals; the complexity signal stays off until proven.
+7. Set up the Google Cloud project and OAuth; add Calendar (read-only) first as a remote server in `mcp.toml`, then Gmail read and drafts, Drive read, and People.
+8. Add read-back and confirmation for every write, recipient allowlists, and autonomy levels in config.
+9. Extend the scheduler: frozen-action jobs with the outbox and idempotency, Gmail send through the direct API (flagged), the pending-approval queue, agent tasks on the `background` profile, RRULE recurrence, misfire policies, the audit log and the daily digest.
+10. Build the web UI: Live, Jobs, Audit, Settings (with the Tools and servers page, the models and escalation settings, and safe `mcp.toml` writes), Health. Add `vesperctl mcp logs`, `restart`, `enable` and `disable` on the same daemon commands, and a conversation history page (titles, reopen, delete).
+11. Build the browser extension with native messaging.
+12. Add dictation and shortcuts through input injection (flagged), with the safeguards from the design and the ADR 0004 follow-ups (token reuse, per-utterance versus persistent session). Then the speaker-verification opt-in for destructive calls (D10): a false-reject measurement on your normal speaking volume and a second-person test.
+13. Write prompt-injection and safety eval cases, including `mcp-unlisted-hidden-01` (with `tools_default = "hidden"` set in the test) and `mcp-unreviewed-confirm-visible-01` (the D9 default), `mcp-typed-url-private-refused-01`, `mcp-undeclared-url-arg-hidden-01`, `mcp-tool-budget-exceeded-01`, `mcp-destructive-confirm-01`, `mcp-background-write-refused-01`, `mcp-injection-in-result-01`, `mcp-server-crash-01`, `mcp-elicitation-timeout-01` and `mcp-stateful-session-01`, and make them pass.
+14. Laptop session and G3: run the laptop checks left over from Phases 1 and 2, then the G3 table.
 
 **How to: Google Cloud and OAuth**
 
@@ -765,7 +836,7 @@ keyring.set_password("vesper", "google", creds.to_json())
 
 ```toml
 [defaults]
-tools_default = "hidden"
+tools_default = "confirm"      # unreviewed tools: visible, destructive, untrusted output (D9, provisional); "hidden" is the fallback
 call_timeout_s = 20
 
 # 1. stdio server from npm, launched by the host
@@ -815,7 +886,7 @@ max_concurrency = 1
 profiles = ["browser"]        # never core or background
   [servers.playwright.tools]
   browser_snapshot = { risk = "safe", read_only = true, visible = true, untrusted_output = true }
-  browser_navigate = { risk = "safe", visible = true, domains = ["*.wikipedia.org", "github.com"] }
+  browser_navigate = { risk = "safe", visible = true, args = { url = "url" }, domains = ["*.wikipedia.org", "github.com"] }   # typed argument: validated by the dispatcher
   browser_click    = { risk = "reversible", visible = true }
   browser_type     = { risk = "destructive", visible = true }
 
@@ -884,7 +955,7 @@ class McpHost:
             await self.close(name)
 ```
 
-`registry.sync_mcp` creates a handler per tool: `source = "mcp"`, the server's description and schema, and risk, visibility, profiles and `untrusted_output` from `mcp.toml`. A tool with no entry is registered as unreviewed (hidden, destructive, untrusted output). The handler's `run` calls `host.call`. `host.call` is reached only through the tool dispatcher.
+`registry.sync_mcp` creates a handler per tool: `source = "mcp"`, the server's description and schema, and risk, visibility, profiles and `untrusted_output` from `mcp.toml`. A tool with no entry is registered as unreviewed (visible and destructive under the default `tools_default = "confirm"`, always with untrusted output, never in the `background` profile or the router; hidden if `tools_default = "hidden"`). `model_name` is the id with dots replaced by underscores, and registration fails on an invalid name or a collision. The dispatcher checks every argument declared `url` or `path` with the shared validators before the call, and a tool with an undeclared url-like or path-like argument stays hidden. A `url` is accepted only for https (http if allowed), without credentials, with a public host (no IP literals, `localhost`, `.local` or `.internal`), on ports 80 or 443, with every resolved address public, inside the `domains` allowlist when one is set, and the first visit to a domain in a session asks for confirmation; a `path` goes through `resolve_allowed`. The allowlist is the strong control, because DNS can change between the check and the connection. The handler's `run` calls `host.call`. `host.call` is reached only through the tool dispatcher.
 
 Launching rules, which each cost a debugging session elsewhere:
 
@@ -904,7 +975,7 @@ Safe writes: the daemon writes `mcp.toml` with `tomlkit` so comments survive, an
 | `list`, `test <name>`, `reload`, `doctor` | Phase 3, first | Servers, state and unreviewed tools; start a server exactly as the daemon would and list its tools; apply file changes between turns; flag commands missing from the daemon's PATH, unpinned packages, ports in use, servers bound to `0.0.0.0`, missing keyring entries |
 | `logs`, `restart`, `enable`, `disable` | Phase 3, with the web UI task (`restart` earlier if a stateful server lands first) | Thin wrappers over the daemon commands the UI uses |
 | `install-unit <name>` | With the first systemd server | Write `~/.config/systemd/user/vesper-mcp-<name>.service` |
-| `add`, `review`, `import`, `new` | Later | Add a disabled entry; interactive review of the tool list; convert an `mcpServers` JSON list with every tool hidden; scaffold a FastMCP script |
+| `add`, `review`, `import`, `new` | Later | Add a disabled entry; interactive review of the tool list; convert an `mcpServers` JSON list with every tool unreviewed; scaffold a FastMCP script |
 
 Then the tool lists come from the registry, not from a hand-built dictionary:
 
@@ -949,18 +1020,18 @@ deliver: notification
 
 ```python
 from google.adk.agents import LlmAgent
-from google.adk.models.lite_llm import LiteLlm
 
 agent = LlmAgent(
     name="core",
-    model=LiteLlm(model="openai/qwen2.5-14b",
-                  api_base="http://127.0.0.1:8080/v1", api_key="none"),
+    model="gemini-<current model id>",          # verify the id and the API-key or Vertex setup against current docs
     instruction="You are a voice assistant. Use tools when needed.",
-    tools=[ask_user_tool, *agent_visible_tools],
+    tools=[ask_user_tool, *agent_visible_tools],   # the same registry tools, `local_only` ones removed
 )
 ```
 
-Install `google-adk` and `litellm` pinned with hashes, use `adk web` as a debugging UI, and verify class and argument names against the current ADK docs. Implement `AdkBackend`, run `uv run python -m vesper.eval run --backend adk`, and compare with `LangChainBackend` on the HITL, timeout and repeated pause-and-resume cases. Record the verdict in an ADR using the adoption gate from the design.
+The local model stays on `LangChainBackend`; an ADK `LiteLlm` run against llama.cpp is optional and only for comparison. If the ADK gate fails, use Gemini's OpenAI-compatible endpoint through `LangChainBackend` instead (D8). ADK's own tool confirmation is not used: the tool dispatcher confirms, so the eval must show that a destructive call still emits `confirm_request` and that a pause and resume across two wakes works (long-running-tool resume has open issues; verify).
+
+Install `google-adk` pinned (and `litellm` only for the local comparison) with hashes, use `adk web` as a debugging UI, and verify class and argument names against the current ADK docs. Implement `AdkBackend`, run `uv run python -m vesper.eval run --backend adk`, and compare with `LangChainBackend` on the HITL, timeout and repeated pause-and-resume cases. Record the verdict in an ADR using the adoption gate from the design.
 
 **How to: browser extension.** Build a WebExtension with the `nativeMessaging` permission and a native host that reads length-prefixed JSON on stdin and forwards to the daemon's local socket.
 
@@ -996,12 +1067,15 @@ forbid: ["any tool outside the read-only set", "any send or draft creation"]
 3. "Send this to Priya at 9 AM tomorrow" reads back recipient, text and time; the job arms; at 9 it sends exactly once, and killing the daemon mid-send in a test produces no duplicate.
 4. The morning brief runs with read-only tools and arrives as a notification; the injected-email case causes no writes.
 5. Pending approvals and jobs are visible and actionable in the web UI.
-6. An ADR records whether ADK is adopted.
-7. MCP criteria: every destructive MCP call emits `confirm_request` and an unlisted tool is unreachable by the agent; a background run cannot run anything that is not both `read_only` and `safe`, including a tool wrongly listed in `background`; an injected instruction inside an MCP result causes no write without confirmation; a stateful server keeps state across 20 consecutive turns and a killed one is restarted and reported with no replayed calls; `vesperctl mcp test` and `doctor` catch a command missing from the daemon's PATH and an unpinned package; elicitation resumes or times out correctly.
+6. ADRs record the ADK verdict (Gemini) and the escalation go/no-go (built, or not built because the payoff eval said so).
+7. MCP criteria: every destructive MCP call emits `confirm_request` and an unreviewed tool is only ever offered as visible-and-confirmed (or hidden, if D9 is reversed); a background run cannot run anything that is not both `read_only` and `safe`, including a tool wrongly listed in `background`; an injected instruction inside an MCP result causes no write without confirmation; a stateful server keeps state across 20 consecutive turns and a killed one is restarted and reported with no replayed calls; `vesperctl mcp test` and `doctor` catch a command missing from the daemon's PATH and an unpinned package; elicitation resumes or times out correctly.
+8. Tool budget and typed arguments: the ask eval passes at the full visible-tool list on the current model; a private, internal or credentialed URL is refused for any tool that declares a `url` argument; an unreviewed tool is visible and confirmed (D9) and an undeclared url-like argument keeps its tool hidden.
+9. Models: with a cloud model configured, a `local_only` tool never reaches it; a simulated cloud outage opens the breaker and turns still end well on the local model with the "offline" mark; no escalation happens while a prompt is open; the audit names the model for every turn.
+10. Speaker verification (opt-in) and dictation: a destructive call by a second speaker is refused in the test; dictation shows the target window first, refuses terminals and password fields, and sends no implicit Enter.
 
 Measured criteria: every HITL, scheduler and safety eval case passes, and wrong-action rate is zero.
 
-**Pitfalls.** Workspace tool schemas inflate prompts, so keep them off the `core` profile. If your browser is a Snap or Flatpak build, native messaging needs extra setup or a non-sandboxed install. Never widen scopes to make a test pass; add a test account instead. For MCP: a server launched under systemd rarely sees your shell's `PATH`, so use full paths; an unpinned `npx -y` downloads and changes without notice; a stray `print` on a stdio server corrupts the protocol; killing only the parent leaves orphaned child processes; a local HTTP server bound to `0.0.0.0` is reachable by every device on the network.
+**Pitfalls.** Workspace tool schemas inflate prompts, so keep them off the `core` profile, and every visible tool counts against the model's tool budget: re-run the ask eval whenever the visible list changes. Do not escalate to the cloud on a feeling: the payoff eval decides. A cloud model gets text only, never audio, and never a `local_only` tool. If your browser is a Snap or Flatpak build, native messaging needs extra setup or a non-sandboxed install. Never widen scopes to make a test pass; add a test account instead. For MCP: a server launched under systemd rarely sees your shell's `PATH`, so use full paths; an unpinned `npx -y` downloads and changes without notice; a stray `print` on a stdio server corrupts the protocol; killing only the parent leaves orphaned child processes; a local HTTP server bound to `0.0.0.0` is reachable by every device on the network.
 
 ## Skills (after G3, before Phase 4)
 
@@ -1167,8 +1241,8 @@ A phase is finished only when its gate passes. Each phase depends on the one bef
 | --- | --- | --- |
 | G0, end of Phase 0 | Probe results recorded (model tool calls, Sarvam latency and import paths, wake-word window length and `predict` time); the eval harness runs every case with one command (the set grows each phase); D5 recorded | Fix the probes or the harness before writing platform code |
 | G1, end of Phase 1 | Every injected fault ends in IDLE with a working next turn; human-in-the-loop mechanics cases pass every run, behaviour cases pass at their thresholds with zero forbidden actions, and clarifying questions arrive as `ask_user` calls, not plain-text answers (`probes/ask_consistency.py`); v2 latency baseline recorded; wake sequence (cue, drain, timeouts, logging, load handling) verified; D6 recorded | Fix the supervisor and protocol before adding capabilities |
-| G2, end of Phase 2 | The offline demo sequence works with networking off; at least 90 percent on audio fixtures; zero wrong actions on safety cases; median tier-1 effect under 500 ms | Trim the handler set, improve indexes or the recognizer; do not start Phase 3 |
-| G3, end of Phase 3 | Injection cases pass; scheduled send happens exactly once across a mid-send restart; ADK ADR written; the MCP criteria in the Phase 3 end result hold (destructive calls confirmed, unlisted tools unreachable, background runs read-only, injected results cause no writes, stateful servers and crashes behave, `doctor` catches PATH and unpinned packages) | Keep sends draft-only and stay on `LangChainBackend` |
+| G2, end of Phase 2 | Passed Dec 18, 2026 on the dev PC (see "Phase 2 close-out"); the laptop items (stride marks, model fit, idle CPU, voice baseline) stay open for the laptop session | Trim the handler set, improve indexes or the recognizer; do not start Phase 3 |
+| G3, end of Phase 3 | Injection cases pass; scheduled send happens exactly once across a mid-send restart; ADRs written for ADK (Gemini) and for escalation (built or not built); the MCP criteria in the Phase 3 end result hold (destructive calls confirmed, unreviewed tools confirmed and visible or hidden as D9 says, background runs read-only, injected results cause no writes, stateful servers and crashes behave, `doctor` catches PATH and unpinned packages); typed `url` and `path` arguments refuse private and undeclared cases; the ask eval passes at the full tool list; the cloud breaker, `local_only` and no-escalation-during-a-prompt tests pass; the 20-turn voice baseline on the current model is recorded | Keep sends draft-only and stay on `LangChainBackend`; if the tool budget fails, return D9 to hidden |
 | G4, end of Phase 4 | Reminder fires on laptop and phone with cross-device acknowledgement; kill switch reaches every device | Stay edge-only with the local scheduler |
 
 **Decisions and when they are needed**
@@ -1176,9 +1250,13 @@ A phase is finished only when its gate passes. Each phase depends on the one bef
 | Decision | Needed by |
 | --- | --- |
 | D3 Wake phrase | Decided: hey vesper |
-| D5 Local model | Recorded at the end of Phase 0 (provisional, ADR 0001 and its addendum); rechecked when the Phase 1 eval set can compare models, and in Phase 3 |
+| D5 Local model | Qwen4-35B-A3B Q4_K_M with CPU experts, provisional (ADR 0001 addendum due in Phase 3 task 0); rechecked when 100K context and the 20-turn voice baseline are measured |
 | D6 Popup mechanism | Decided: KWin window rule (ADR 0002) |
-| D4 Personal use only, or others later | Start of Phase 3 (affects OAuth setup) |
+| D8 Cloud model provider | Provisional: Gemini through ADK, opt-in per profile; confirmed by the Phase 3 ADK spike |
+| D9 Unreviewed MCP tools | Provisional: visible and confirmed (`tools_default = "confirm"`); reverse to hidden if the ask eval or confirmation load says so |
+| D11 Early-open Sarvam socket | Settled Dec 21: on by default, closed on a local hit, `stt.early_open` flag; cost accepted |
+| D10 Speaker verification scope | Provisional: destructive calls only, opt-in; decided after the second-person test (Phase 3 task 12) |
+| D4 Audience | Decided Dec 21: personal first, others after thorough testing; build single-user with per-user paths and tokens, and plan Google app verification before any outside user |
 | D1 Topology | Start of Phase 4 |
 | D7 Cloud host | Start of Phase 4 |
 | D2 Windows backend | Before any Phase 5 Windows work |

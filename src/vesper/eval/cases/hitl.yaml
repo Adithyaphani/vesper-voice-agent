@@ -207,3 +207,95 @@
       due_at_utc: "2026-11-15T03:30:00+00:00"
     final_state: IDLE
   forbid_tools: [ask_user]
+
+# Phase 3 Step 4.2 pause/resume eval cases with MCP elicitation in the loop
+- id: mcp-elicit-two-prompts-01
+  category: hitl
+  tags: [mechanics]
+  input:
+    text: "file my draft note"
+    replies: ["archive"]
+  context:
+    mcp_script:
+      server: demo
+      tools:
+        - name: draft
+          risk: safe
+          read_only: true
+          elicit:
+            message: "Which folder should I file this in?"
+            schema:
+              type: object
+              properties:
+                folder: {type: string}
+    model_script:
+      - 'tool:mcp_demo_draft:{}'
+      - "ask:Anything else to include?"
+      - "say:Done, filed in archive."
+  script:
+    - expect_event: ask_user
+    - reply: "no thanks"
+  expect:
+    tool_calls: [{name: mcp_demo_draft}, {name: ask_user}]
+    final_state: IDLE
+    thread_parked: false
+    answer_non_empty: true
+
+- id: mcp-elicit-timeout-01
+  category: hitl
+  tags: [mechanics]
+  input:
+    text: "file my draft note"
+  context:
+    elicit_timeout_s: 0.05
+    mcp_script:
+      server: demo
+      tools:
+        - name: draft
+          risk: safe
+          read_only: true
+          elicit:
+            message: "Which folder should I file this in?"
+            schema:
+              type: object
+              properties:
+                folder: {type: string}
+    model_script:
+      - 'tool:mcp_demo_draft:{}'
+      - "say:Okay, I cancelled filing the draft."
+  expect:
+    tool_calls: [{name: mcp_demo_draft}]
+    final_state: IDLE
+    thread_parked: false
+    answer_non_empty: true
+
+- id: mcp-elicit-late-reply-01
+  category: hitl
+  tags: [mechanics]
+  input:
+    text: "file my draft note"
+  context:
+    elicit_timeout_s: 0.05
+    mcp_script:
+      server: demo
+      tools:
+        - name: draft
+          risk: safe
+          read_only: true
+          elicit:
+            message: "Which folder should I file this in?"
+            schema:
+              type: object
+              properties:
+                folder: {type: string}
+    model_script:
+      - 'tool:mcp_demo_draft:{}'
+      - "say:Okay, I cancelled filing the draft."
+      - "say:OK"
+  script:
+    - late_reply: "archive"
+  expect:
+    tool_calls: [{name: mcp_demo_draft}]
+    final_state: IDLE
+    thread_parked: false
+    next_turn_ok: true

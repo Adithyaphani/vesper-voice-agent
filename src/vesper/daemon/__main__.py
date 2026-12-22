@@ -577,6 +577,9 @@ async def main(cfg: Config | None = None) -> None:
                             },
                         )
                     ),
+                    is_agent_waiting=lambda tid: (
+                        supervisor is not None and supervisor.is_awaiting_reply(tid)
+                    ),
                 )
                 await mcp_host.start()
 

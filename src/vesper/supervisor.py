@@ -127,6 +127,12 @@ class Supervisor:
         )
         return True
 
+    def is_awaiting_reply(self, turn_id: str | None = None) -> bool:
+        """Return `True` if the supervisor is currently waiting on an agent `ask_user` reply."""
+        if self._reply is None or self._reply.done():
+            return False
+        return turn_id is None or self.turn_id == turn_id
+
     def reply(self, text: str) -> None:
         """Deliver a typed reply to an open `ask_user` future, if awaiting one."""
         if self._reply and not self._reply.done():

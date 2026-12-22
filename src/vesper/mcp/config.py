@@ -28,6 +28,7 @@ from typing import Any, Literal
 import tomlkit
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ..config import VALID_PROFILES
 from ..secrets import get_secret
 
 DEFAULT_MCP_CONFIG_PATH = Path("~/.config/vesper/mcp.toml")
@@ -95,9 +96,16 @@ class ServerConfig(BaseModel):
                 f"max_concurrency must be >= 1, got {self.max_concurrency}"
             )
         profs = set(self.profiles)
-        if "browser" in profs and ("core" in profs or "background" in profs):
+        unknown = profs - set(VALID_PROFILES)
+        if unknown:
             raise ValueError(
-                "browser-profile servers cannot also list 'core' or 'background'"
+                f"unknown profile(s) {sorted(unknown)}; expected subset of {VALID_PROFILES}"
+            )
+        if "browser" in profs and (
+            "core" in profs or "workspace" in profs or "background" in profs
+        ):
+            raise ValueError(
+                "browser-profile servers cannot also list 'core', 'workspace', or 'background'"
             )
         if "background" in profs:
             for tname, rule in self.tools.items():

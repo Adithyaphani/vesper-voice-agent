@@ -23,6 +23,7 @@ import httpx
 from ..handlers.registry import Registry
 from ..handlers.result import Result
 from .config import McpConfig, ServerConfig, resolve_env
+from .elicitation import handle_elicitation
 from .procs import ProcessSupervisor, format_server_args, format_server_url
 from .sync import sync_mcp_tools
 
@@ -113,6 +114,8 @@ class McpHost:
         procs: ProcessSupervisor | None = None,
         client_factory: Callable[..., Any] | None = None,
         on_tools_changed: Callable[[list[str]], None] | None = None,
+        is_agent_waiting: Callable[[str], bool] | None = None,
+        elicit_timeout_s: float = 15.0,
     ) -> None:
         """Initialise the MCP host with validated `cfg` and target `registry`."""
         self.cfg = cfg
@@ -120,6 +123,8 @@ class McpHost:
         self.procs = procs or ProcessSupervisor()
         self._client_factory = client_factory or _default_client_factory
         self._on_tools_changed = on_tools_changed
+        self._is_agent_waiting = is_agent_waiting
+        self._elicit_timeout_s = elicit_timeout_s
         self._clients: dict[str, Any] = {}
         self._stacks: dict[str, AsyncExitStack] = {}
         self._locks: dict[str, asyncio.Semaphore] = {}
@@ -159,11 +164,21 @@ class McpHost:
                     self._last_error[name] = repr(exc)
                     log.warning("eager MCP server %r failed to start: %r", name, exc)
 
-    async def _elicit(
-        self, _server_name: str, _message: str, _response_type: Any, _params: Any
-    ) -> Any:
-        # Step 4 wires MCP elicitation into Prompts; cancel safely for now.
-        return None
+    def _make_elicitation_handler(self, server_name: str) -> Callable[..., Any]:
+        async def _handler(
+            message: str, response_type: Any, params: Any, context: Any
+        ) -> Any:
+            return await handle_elicitation(
+                server_name,
+                message,
+                response_type,
+                params,
+                context,
+                is_agent_waiting=self._is_agent_waiting,
+                timeout_s=self._elicit_timeout_s,
+            )
+
+        return _handler
 
     async def ensure(self, name: str, *, apply_immediately: bool = False) -> Any:
         """Ensure server `name` is connected and its tools are discovered."""
@@ -190,7 +205,11 @@ class McpHost:
 
         self.procs.log_dir.mkdir(parents=True, exist_ok=True)
         client = self._client_factory(
-            name, srv, url, self.procs.log_path_for(name), self._elicit
+            name,
+            srv,
+            url,
+            self.procs.log_path_for(name),
+            self._make_elicitation_handler(name),
         )
         stack = AsyncExitStack()
         try:

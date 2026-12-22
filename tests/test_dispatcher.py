@@ -92,22 +92,34 @@ async def test_profile_and_background_enforcement(tmp_path):
                 run=run_h,
             )
         )
+        reg.register(
+            Handler(
+                id="br.only",
+                risk="safe",
+                read_only=True,
+                profiles=("browser",),
+                run=run_h,
+            )
+        )
 
         bg = Turn(id="t-bg", profile="background")
         assert (await disp.call("safe.ro", {}, bg)).ok is True
         assert (await disp.call("safe.rw", {}, bg)).ok is False
         assert (await disp.call("rev.act", {}, bg)).ok is False
+        assert (await disp.call("ws.only", {}, bg)).ok is False
 
         core = Turn(id="t-core", profile="core")
         assert (await disp.call("priv.act", {}, core)).ok is False
-        assert (await disp.call("ws.only", {}, core)).ok is False
+        # Step 4: interactive core turns see core + workspace together; browser stays separate.
+        assert (await disp.call("ws.only", {}, core)).ok is True
+        assert (await disp.call("br.only", {}, core)).ok is False
         assert (await disp.call("missing.tool", {}, core)).ok is False
 
-        assert called == ["safe.ro"]
+        assert called == ["safe.ro", "ws.only"]
         rows = await audit.recent()
-        # safe.ro was NOT audited; the 4 refusals WERE audited
+        # safe.ro and ws.only (on core) were NOT audited; the 5 refusals WERE audited
         refused_tools = {r["tool"] for r in rows if r["refused"]}
-        assert refused_tools == {"safe.rw", "rev.act", "priv.act", "ws.only"}
+        assert refused_tools == {"safe.rw", "rev.act", "priv.act", "ws.only", "br.only"}
     finally:
         await db.close()
 

@@ -190,7 +190,13 @@ def build_mcp_handlers(
             _tool: str = tool_name,
             **kwargs: Any,
         ) -> Result:
-            return await call_fn(_srv, _tool, kwargs, ctx.turn)
+            from .elicitation import active_handler_ctx
+
+            tok = active_handler_ctx.set(ctx)
+            try:
+                return await call_fn(_srv, _tool, kwargs, ctx.turn)
+            finally:
+                active_handler_ctx.reset(tok)
 
         handlers.append(
             Handler(
