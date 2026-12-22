@@ -125,6 +125,9 @@ class McpHost:
         self._locks: dict[str, asyncio.Semaphore] = {}
         self._pending_sync: dict[str, list[Any]] = {}
         self._tool_counts: dict[str, int] = {}
+        self._visible_counts: dict[str, int] = {}
+        self._hidden_counts: dict[str, int] = {}
+        self._hidden_reasons: dict[str, dict[str, int]] = {}
         self._unreviewed_counts: dict[str, int] = {}
         self._crashed: set[str] = set()
         self._last_error: dict[str, str] = {}
@@ -203,10 +206,11 @@ class McpHost:
         tools = await entered.list_tools()
         self._tool_counts[name] = len(tools)
         if apply_immediately or not self._in_session:
-            _, unreviewed = sync_mcp_tools(
-                self.registry, name, tools, self.cfg, self.call
-            )
-            self._unreviewed_counts[name] = unreviewed
+            _, summary = sync_mcp_tools(self.registry, name, tools, self.cfg, self.call)
+            self._visible_counts[name] = summary.visible
+            self._hidden_counts[name] = summary.hidden
+            self._hidden_reasons[name] = dict(summary.hidden_reasons)
+            self._unreviewed_counts[name] = summary.unreviewed
             self._pending_sync.pop(name, None)
             if self._on_tools_changed is not None:
                 self._on_tools_changed([name])
@@ -227,10 +231,11 @@ class McpHost:
             if name not in self.cfg.servers:
                 self._pending_sync.pop(name, None)
                 continue
-            _, unreviewed = sync_mcp_tools(
-                self.registry, name, tools, self.cfg, self.call
-            )
-            self._unreviewed_counts[name] = unreviewed
+            _, summary = sync_mcp_tools(self.registry, name, tools, self.cfg, self.call)
+            self._visible_counts[name] = summary.visible
+            self._hidden_counts[name] = summary.hidden
+            self._hidden_reasons[name] = dict(summary.hidden_reasons)
+            self._unreviewed_counts[name] = summary.unreviewed
             self._pending_sync.pop(name, None)
             applied.append(name)
         if applied and self._on_tools_changed is not None:
@@ -318,6 +323,9 @@ class McpHost:
                     "enabled": srv.enabled,
                     "state": state,
                     "tools": self._tool_counts.get(name, 0),
+                    "visible": self._visible_counts.get(name, 0),
+                    "hidden": self._hidden_counts.get(name, 0),
+                    "hidden_reasons": dict(self._hidden_reasons.get(name, {})),
                     "unreviewed": self._unreviewed_counts.get(name, 0),
                     "restarts": self._restarts.get(name, 0),
                     "pending_sync": name in self._pending_sync,

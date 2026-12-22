@@ -209,6 +209,12 @@ async def test_unreviewed_defaults_ignore_readonly_hint_and_hide_sensitive_args(
     # Undeclared url/path args stay hidden
     assert reg.get("mcp.demo.fetch_page").agent_visible is False
     assert reg.get("mcp.demo.read_file").agent_visible is False
+    st = host.status()[0]
+    assert st["tools"] == 3
+    assert st["visible"] == 1
+    assert st["hidden"] == 2
+    assert st["hidden_reasons"] == {"undeclared_sensitive_arg": 2}
+    assert st["unreviewed"] == 3
 
     # Hidden default hides unreviewed tools too
     cfg_hidden = McpConfig(

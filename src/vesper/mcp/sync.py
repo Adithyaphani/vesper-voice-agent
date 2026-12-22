@@ -9,7 +9,9 @@ Layer:
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import BaseModel, Field, create_model
@@ -87,15 +89,26 @@ def _has_undeclared_sensitive_arg(
     return False
 
 
+@dataclass
+class SyncSummary:
+    """Per-server tool visibility and review summary produced by `build_mcp_handlers`."""
+
+    total: int = 0
+    visible: int = 0
+    hidden: int = 0
+    unreviewed: int = 0
+    hidden_reasons: dict[str, int] = field(default_factory=dict)
+
+
 def build_mcp_handlers(
     server_name: str,
     tools: Sequence[Any],
     cfg: McpConfig,
     call_fn: Callable[[str, str, dict[str, Any], Any], Awaitable[Result]],
-) -> tuple[list[Handler], int]:
+) -> tuple[list[Handler], SyncSummary]:
     """Build `Handler` instances for discovered tools on `server_name`.
 
-    Returns `(handlers, unreviewed_count)`. Unreviewed tools always default to
+    Returns `(handlers, summary)`. Unreviewed tools always default to
     `risk="destructive"`, `read_only=False`, `untrusted_output=True`, and
     exclude `"background"`. Server `readOnlyHint` is intentionally ignored.
     """
@@ -104,6 +117,7 @@ def build_mcp_handlers(
     timeout_s = cfg.effective_call_timeout_s(server_name)
     handlers: list[Handler] = []
     unreviewed = 0
+    reasons: Counter[str] = Counter()
 
     for tool in tools:
         tool_name = str(_tool_field(tool, "name", "")).strip()
@@ -120,17 +134,22 @@ def build_mcp_handlers(
             else hid.replace(".", "_")
         )
 
+        hidden_reason: str | None = None
         if rule is None:
             unreviewed += 1
             risk = "destructive"
             read_only = False
             visible = default_mode == "confirm"
+            if not visible:
+                hidden_reason = f"tools_default={default_mode}"
             profiles = tuple(p for p in srv.profiles if p != "background")
             untrusted_output = True
         else:
             risk = rule.risk
             read_only = rule.read_only
             visible = rule.visible
+            if not visible:
+                hidden_reason = "rule:visible=false"
             profiles = tuple(
                 rule.profiles if rule.profiles is not None else srv.profiles
             )
@@ -139,6 +158,10 @@ def build_mcp_handlers(
         # Any tool with an undeclared url-like or path-like arg stays hidden until Step 3 rule declares it.
         if _has_undeclared_sensitive_arg(schema, rule):
             visible = False
+            hidden_reason = "undeclared_sensitive_arg"
+
+        if not visible and hidden_reason is not None:
+            reasons[hidden_reason] += 1
 
         args_model = _build_args_model(mname, schema)
 
@@ -168,7 +191,15 @@ def build_mcp_handlers(
                 run=_run,
             )
         )
-    return handlers, unreviewed
+    visible_count = sum(1 for h in handlers if h.agent_visible)
+    summary = SyncSummary(
+        total=len(handlers),
+        visible=visible_count,
+        hidden=len(handlers) - visible_count,
+        unreviewed=unreviewed,
+        hidden_reasons=dict(reasons),
+    )
+    return handlers, summary
 
 
 def sync_mcp_tools(
@@ -177,8 +208,8 @@ def sync_mcp_tools(
     tools: Sequence[Any],
     cfg: McpConfig,
     call_fn: Callable[[str, str, dict[str, Any], Any], Awaitable[Result]],
-) -> tuple[list[Handler], int]:
+) -> tuple[list[Handler], SyncSummary]:
     """Build and register MCP handlers for `server_name` via `registry.sync_mcp()`."""
-    handlers, unreviewed = build_mcp_handlers(server_name, tools, cfg, call_fn)
+    handlers, summary = build_mcp_handlers(server_name, tools, cfg, call_fn)
     registry.sync_mcp(server_name, handlers)
-    return handlers, unreviewed
+    return handlers, summary

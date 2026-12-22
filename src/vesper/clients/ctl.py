@@ -494,12 +494,30 @@ def mcp_cmd(action: str, name: str | None = None) -> int:
                 f"No MCP servers configured ({DEFAULT_MCP_CONFIG_PATH.expanduser()})."
             )
             return 0
-        for sname, srv in cfg.servers.items():
-            state = "enabled" if srv.enabled else "disabled"
+
+        async def _list_rows() -> list[dict[str, Any]]:
+            reg = Registry()
+            host = McpHost(cfg, reg)
+            try:
+                for sname in cfg.enabled_servers():
+                    with contextlib.suppress(Exception):
+                        await host.ensure(sname, apply_immediately=True)
+                return host.status()
+            finally:
+                await host.close_all()
+
+        for row in asyncio.run(_list_rows()):
+            reasons = row.get("hidden_reasons") or {}
+            reason_str = (
+                " (" + ", ".join(f"{k}:{v}" for k, v in sorted(reasons.items())) + ")"
+                if reasons
+                else ""
+            )
             print(
-                f"{sname:16} {state:9} transport={srv.transport:5} "
-                f"launch={srv.launch:7} profiles={','.join(srv.profiles)} "
-                f"rules={len(srv.tools)}"
+                f"{row['name']:16} state={row['state']:9} "
+                f"tools={row['tools']} visible={row['visible']} "
+                f"hidden={row['hidden']}{reason_str} "
+                f"unreviewed={row['unreviewed']}"
             )
         return 0
     if action == "test":
