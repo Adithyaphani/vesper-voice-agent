@@ -384,7 +384,6 @@ class RouterEvalBackend:
             register_placeholders(
                 registry,
                 effects=effects,
-                skip_add=True,
                 skip_search_files=flags.files,
                 skip_set_reminder=flags.scheduler,
             )

@@ -150,10 +150,19 @@ class Dispatcher:
             )
         if h.risk == "privileged":
             return await self._refuse(turn, h, args, "not available by voice")
-        if turn.is_cloud and (h.local_only or h.id in turn.deny_tools):
-            return await self._refuse(turn, h, args, "not available for cloud models")
-        if not turn.is_cloud and h.id in turn.deny_tools:
-            return await self._refuse(turn, h, args, "tool is denied for this model")
+        if (turn.is_cloud and h.local_only) or h.id in turn.deny_tools:
+            reason = (
+                "not available for cloud models"
+                if turn.is_cloud
+                else "tool is denied for this model"
+            )
+            return await self._refuse(turn, h, args, reason)
+        if not h.read_only and h.id in turn.completed_writes:
+            log.info(
+                "skipping duplicate write tool after fallback",
+                extra={"data": {"tool": h.id, "turn_id": turn.id}},
+            )
+            return Result(ok=True, summary=turn.completed_writes[h.id])
         if turn.is_cloud and (h.local_only or h.id in turn.deny_tools):
             return await self._refuse(turn, h, args, "not available for cloud models")
         if not turn.is_cloud and h.id in turn.deny_tools:
@@ -341,6 +350,8 @@ class Dispatcher:
 
         if result.ok and result.summary:
             turn.last_summary = result.summary
+        if not h.read_only and result.ok:
+            turn.completed_writes[h.id] = result.summary or "Done."
 
         await self._write_audit(turn, h, validated_args, result)
         return result

@@ -306,9 +306,7 @@ async def run_audio_eval(
             disp = Dispatcher(reg, prompts, bus, AuditLog(db), undo)
             register_time_handlers(reg)
             register_calc_handlers(reg)
-            register_placeholders(
-                reg, skip_add=True, skip_search_files=True, skip_set_reminder=True
-            )
+            register_placeholders(reg, skip_search_files=True, skip_set_reminder=True)
             register_session_handlers(reg, sessions)
             register_system_handlers(reg, backends, store, cfg)
             register_window_handlers(reg, backends)

@@ -75,6 +75,8 @@ class SlotSpec:
     values: list[str] = field(default_factory=list)
     optional: bool = False
     source: str | None = None  # YAML alias: `from`
+    allow_exact_file: bool = False
+    parse_time: bool = False
 
 
 ResolverFn = Callable[[str, SlotSpec], Awaitable[SlotOutcome] | SlotOutcome]

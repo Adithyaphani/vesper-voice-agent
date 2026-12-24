@@ -1183,28 +1183,6 @@
       "description": "Search the user's files by name and return matching paths.",
       "model_name": "search_files"
     },
-    "math.add": {
-      "args_schema": {
-        "properties": {
-          "a": {
-            "title": "A",
-            "type": "integer"
-          },
-          "b": {
-            "title": "B",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "a",
-          "b"
-        ],
-        "title": "AddArgs",
-        "type": "object"
-      },
-      "description": "Add two integers.",
-      "model_name": "add"
-    },
     "reminder.create_placeholder": {
       "args_schema": {
         "properties": {

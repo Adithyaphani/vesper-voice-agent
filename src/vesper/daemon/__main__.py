@@ -65,6 +65,7 @@ from ..agent.langchain_backend import LangChainBackend
 from ..agent.models import (
     LOCAL_UNAVAILABLE_MESSAGE,
     ModelRoutingBackend,
+    blocked_model_tool_names,
     make_chat_model,
     validate_configured_models,
 )
@@ -490,7 +491,6 @@ async def main(cfg: Config | None = None) -> None:
         register_calc_handlers(registry)
         register_placeholders(
             registry,
-            skip_add=True,
             skip_search_files=cfg.features.files,
             skip_set_reminder=cfg.features.scheduler,
         )
@@ -694,6 +694,7 @@ async def main(cfg: Config | None = None) -> None:
                 model_name=mname,
                 is_cloud=True,
                 raise_on_unavailable=True,
+                blocked_tool_names=blocked_model_tool_names(registry, mcfg),
             )
         agent = ModelRoutingBackend(
             cfg,

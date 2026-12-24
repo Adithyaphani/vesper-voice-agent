@@ -59,6 +59,7 @@ class Turn:
     model: str = "local"
     is_cloud: bool = False
     deny_tools: frozenset[str] = field(default_factory=frozenset)
+    completed_writes: dict[str, str] = field(default_factory=dict)
     trace: Trace | None = None
     audio_pcm: Any = field(default=None, repr=False)
 

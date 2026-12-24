@@ -46,7 +46,7 @@ def _call(name: str, args: dict, n: int) -> AIMessage:
 def parse(token: str, n: int) -> AIMessage:
     """Convert one scripted token (`ask:`, `tool:`, `bad_args`, or `say:`) into an `AIMessage`."""
     if token == "bad_args":
-        return _call("add", {"a": "not a number", "b": None}, n)
+        return _call("calc", {"expression": None}, n)
     if token.startswith("ask:"):
         return _call("ask_user", {"question": token[4:]}, n)
     if token.startswith("tool:"):

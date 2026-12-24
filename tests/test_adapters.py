@@ -92,7 +92,6 @@ async def test_placeholder_tools_via_dispatcher(tmp_path):
         tools = {t.name: t for t in tools_for_profile(reg, disp, "core")}
         assert {
             "get_time",
-            "add",
             "search_files",
             "set_reminder",
             "get_date",
@@ -101,7 +100,7 @@ async def test_placeholder_tools_via_dispatcher(tmp_path):
 
         tok = current_turn_var.set(Turn(id="t-1"))
         try:
-            assert await tools["add"].ainvoke({"a": 17, "b": 23}) == "40"
+            assert await tools["calc"].ainvoke({"expression": "17 + 23"}) == "40"
             time_out = await tools["get_time"].ainvoke({})
             assert ":" in time_out
             rem = await tools["set_reminder"].ainvoke(

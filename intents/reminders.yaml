@@ -8,7 +8,7 @@
     - "set a reminder {when} to {text}"
     - "set a reminder {when} about {text}"
   slots:
-    when: {type: text}
+    when: {type: text, parse_time: true}
     text: {type: text}
   semantic: false
 

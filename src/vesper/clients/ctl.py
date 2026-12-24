@@ -455,7 +455,6 @@ async def _collect_live_profile_counts(
         register_calc_handlers(reg)
         register_placeholders(
             reg,
-            skip_add=True,
             skip_search_files=app_cfg.features.files,
             skip_set_reminder=app_cfg.features.scheduler,
         )

@@ -109,41 +109,37 @@ class Tier1Router:
         """Return True if a Tier-1 candidate should fall through directly to Tier 3.
 
         1. Any connector inside a `{text}` or `{query}` slot falls through to the
-           agent, except `files.search` when the whole query matches an indexed
-           file name (`_` and `-` treated as spaces).
-        2. `reminder.create` whose `{when}` is not a time at all (past times still stay Tier 1).
+           agent, unless the slot declares `allow_exact_file: true` and the whole
+           value matches an indexed file name (`_` and `-` treated as spaces).
+        2. Any slot declaring `parse_time: true` falls through if `parse_when()`
+           returns `Unparseable` with `code != "past"` (past times stay Tier 1).
         """
-        if self._connector_re is not None:
-            for slot_name, raw_val in raw_slots.items():
-                spec = intent.slots.get(slot_name)
-                if (
-                    spec is not None
-                    and spec.type == "text"
-                    and slot_name in ("text", "query")
-                    and self._connector_re.search(raw_val) is not None
-                ):
-                    if (
-                        intent.definition.id == "files.search"
-                        and self._file_name_exists is not None
-                    ):
-                        matched = self._file_name_exists(raw_val)
-                        if inspect.isawaitable(matched):
-                            matched = await matched
-                        if matched:
-                            continue
-                    return True
-        if intent.definition.id == "reminder.create" and "when" in raw_slots:
-            now = (
-                self._clock()
-                if self._clock is not None
-                else datetime.now().astimezone()
-            )
-            outcome = parse_when(raw_slots["when"], now, None, {})
+        for slot_name, raw_val in raw_slots.items():
+            spec = intent.slots.get(slot_name)
+            if spec is None:
+                continue
             if (
-                isinstance(outcome, Unparseable)
-                and "passed" not in outcome.reason.lower()
+                self._connector_re is not None
+                and spec.type == "text"
+                and slot_name in ("text", "query")
+                and self._connector_re.search(raw_val) is not None
             ):
+                if spec.allow_exact_file and self._file_name_exists is not None:
+                    matched = self._file_name_exists(raw_val)
+                    if inspect.isawaitable(matched):
+                        matched = await matched
+                    if matched:
+                        continue
                 return True
+            if spec.parse_time:
+                now = (
+                    self._clock()
+                    if self._clock is not None
+                    else datetime.now().astimezone()
+                )
+                outcome = parse_when(raw_val, now, None, {})
+                if isinstance(outcome, Unparseable) and outcome.code != "past":
+                    return True
         return False
 
     async def check_resolved(self, utterance: str) -> str:

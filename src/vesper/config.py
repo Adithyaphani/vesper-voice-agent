@@ -86,7 +86,7 @@ class Llm(BaseModel):
 
     base_url: str = "http://127.0.0.1:8080/v1"
     model: str = "qwen3.5-9b"  # the name llama-server reports; verify with /v1/models
-    temperature: float = 0.2
+    temperature: float = 0.4
     request_timeout_s: float = 60.0
 
 
@@ -272,7 +272,7 @@ class ProfileConfig(BaseModel):
     """Configuration for a single execution profile (`[profiles.<name>]`)."""
 
     model: str = "local"
-    escalate: str = "never"
+    escalate: Literal["never"] = "never"
     deny_tools: list[str] = Field(default_factory=list)
 
 

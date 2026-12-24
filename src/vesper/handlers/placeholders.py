@@ -1,17 +1,16 @@
 """Phase 2 placeholder handlers for capabilities replaced in Steps 5–8.
 
 Layer:
-    Handlers / Placeholders. Registers `math.add` (`add`) and, when their
-    corresponding real feature flags are disabled, placeholder implementations
-    of `files.search_placeholder` (`search_files`) and
-    `reminder.create_placeholder` (`set_reminder`) so Phase 1 eval cases keep
-    passing.
+    Handlers / Placeholders. Registers placeholder implementations of
+    `files.search_placeholder` (`search_files`) and
+    `reminder.create_placeholder` (`set_reminder`) when their real feature
+    flags are disabled so Phase 1 eval cases keep passing.
 
 Boundaries:
-    - `AddArgs`, `SearchFilesArgs`, `SetReminderArgs`, and the nested handler
-      functions (`add`, `search_files`, `set_reminder`) are **model-facing**
-      and guarded by `tests/test_tool_descriptions_snapshot.py`; do not edit
-      their docstrings or field descriptions.
+    - `SearchFilesArgs`, `SetReminderArgs`, and the nested handler functions
+      (`search_files`, `set_reminder`) are **model-facing** and guarded by
+      `tests/test_tool_descriptions_snapshot.py`; do not edit their docstrings
+      or field descriptions.
 
 Feature flags:
     - `skip_search_files` mirrors `features.files`; `skip_set_reminder`
@@ -21,7 +20,7 @@ Concurrency:
     - Async handlers on the daemon's `asyncio` event loop.
 
 Invariants:
-    - Preserves Phase 1 model tool names (`add`, `search_files`, `set_reminder`).
+    - Preserves Phase 1 model tool names (`search_files`, `set_reminder`).
 
 Failure modes:
     - `set_reminder` returns `Result.error_(...)` if `when` is not valid ISO 8601.
@@ -42,11 +41,6 @@ from .registry import Handler, Registry
 from .result import Result
 
 
-class AddArgs(BaseModel):  # noqa: D101  # model-facing: see docs/docstring-conventions.md
-    a: int
-    b: int
-
-
 class SearchFilesArgs(BaseModel):  # noqa: D101  # model-facing: see docs/docstring-conventions.md
     query: str = Field(description="File name or search query.")
 
@@ -65,16 +59,10 @@ def register_placeholders(
     registry: Registry,
     *,
     effects: list[str] | None = None,
-    skip_add: bool = False,
     skip_search_files: bool = False,
     skip_set_reminder: bool = False,
 ) -> None:
     """Register the remaining placeholder handlers on `registry`."""
-
-    async def add(ctx: HandlerContext, a: int, b: int) -> Result:
-        """Add two integers."""
-        total = a + b
-        return Result(ok=True, summary=str(total), data=total)
 
     async def search_files(ctx: HandlerContext, query: str) -> Result:
         """Search the user's files by name and return matching paths."""
@@ -102,17 +90,6 @@ def register_placeholders(
             data={"text": text, "when": at.isoformat()},
         )
 
-    if not skip_add:
-        registry.register(
-            Handler(
-                id="math.add",
-                risk="safe",
-                read_only=True,
-                model_name="add",
-                args_model=AddArgs,
-                run=add,
-            )
-        )
     if not skip_search_files:
         registry.register(
             Handler(

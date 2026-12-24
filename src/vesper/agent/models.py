@@ -20,12 +20,14 @@ from typing import Any
 
 import httpx
 import openai
+from langchain.agents.middleware import AgentMiddleware
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 
 from ..config import VALID_PROFILES, Config, ModelConfig, ProfileConfig
 from ..handlers.ctx import Turn
-from ..handlers.registry import Handler
+from ..handlers.registry import Handler, Registry
 from ..protocol import Event, EventType
 from ..secrets import get_secret
 from .backend import AgentBackend
@@ -89,6 +91,75 @@ def filter_handlers_for_model(
             continue
         out.append(h)
     return out
+
+
+def blocked_model_tool_names(
+    registry: Registry,
+    model_cfg: ModelConfig,
+    profile_cfg: ProfileConfig | None = None,
+) -> frozenset[str]:
+    """Return all LLM tool names blocked for `model_cfg` (`local_only` + `deny_tools`)."""
+    denied = effective_deny_tools(model_cfg, profile_cfg)
+    names: set[str] = {tid.replace(".", "_") for tid in denied}
+    for h in registry.all():
+        if h.id in denied or (model_cfg.is_cloud and h.local_only):
+            names.add(Registry.model_name(h))
+    return frozenset(names)
+
+
+def filter_cloud_messages(
+    messages: Sequence[BaseMessage],
+    blocked_tool_names: frozenset[str],
+) -> list[BaseMessage]:
+    """Drop whole turns (request, tool calls, results, reply) that touched a blocked tool."""
+    if not blocked_tool_names:
+        return list(messages)
+    prefix: list[BaseMessage] = []
+    turns: list[list[BaseMessage]] = []
+    for msg in messages:
+        if isinstance(msg, HumanMessage):
+            turns.append([msg])
+        elif turns:
+            turns[-1].append(msg)
+        else:
+            prefix.append(msg)
+
+    kept: list[BaseMessage] = list(prefix)
+    for group in turns:
+        blocked = False
+        for msg in group:
+            if isinstance(msg, ToolMessage) and msg.name in blocked_tool_names:
+                blocked = True
+                break
+            if isinstance(msg, AIMessage):
+                for call in msg.tool_calls or ():
+                    if call.get("name") in blocked_tool_names:
+                        blocked = True
+                        break
+                if blocked:
+                    break
+        if not blocked:
+            kept.extend(group)
+    return kept
+
+
+class CloudRedactionMiddleware(AgentMiddleware[Any, Any]):
+    """Strips prior turns containing `local_only` or `deny_tools` content before cloud calls."""
+
+    def __init__(self, blocked_tool_names: frozenset[str]) -> None:
+        """Initialise middleware with the set of model tool names to redact from cloud history."""
+        super().__init__()
+        self.blocked_tool_names = blocked_tool_names
+
+    def wrap_model_call(self, request: Any, handler: Any) -> Any:
+        """Filter blocked turns out of `request.messages` before invoking the sync model."""
+        filtered = filter_cloud_messages(request.messages, self.blocked_tool_names)
+        return handler(request.override(messages=filtered))
+
+    async def awrap_model_call(self, request: Any, handler: Any) -> Any:
+        """Filter blocked turns out of `request.messages` before invoking the async model."""
+        filtered = filter_cloud_messages(request.messages, self.blocked_tool_names)
+        return await handler(request.override(messages=filtered))
 
 
 def resolve_model_api_key(
@@ -337,6 +408,7 @@ class ModelRoutingBackend(AgentBackend):
         self._active_backend[active_turn.session_id] = cloud_backend
         breaker = self.table.breaker_for(model_name)
         before_tokens = self._trace_tokens(active_turn)
+        completed_tools: list[tuple[str, bool, str]] = []
         try:
             async for ev in self._run_on(
                 cloud_backend,
@@ -348,6 +420,14 @@ class ModelRoutingBackend(AgentBackend):
                 is_cloud=True,
                 notice=False,
             ):
+                if ev.type == EventType.TOOL_FINISHED:
+                    completed_tools.append(
+                        (
+                            str(ev.data.get("tool", "")),
+                            bool(ev.data.get("ok", False)),
+                            str(ev.data.get("result_summary", "")),
+                        )
+                    )
                 yield ev
         except Exception as exc:
             if not is_cloud_failure(exc):
@@ -362,10 +442,22 @@ class ModelRoutingBackend(AgentBackend):
             active_turn.is_cloud = False
             active_turn.deny_tools = effective_deny_tools(local_cfg, profile_cfg)
             self._active_backend[active_turn.session_id] = self.local_backend
+            fallback_text = user_text
+            if completed_tools:
+                lines = [
+                    f"- {tname}: ok={ok}, result={summary}"
+                    for tname, ok, summary in completed_tools
+                ]
+                fallback_text = (
+                    "The previous cloud attempt already ran these tools for the user's request:\n"
+                    + "\n".join(lines)
+                    + "\nDo not re-run already-completed actions. Reply concisely to the user "
+                    f"using those completed results.\nOriginal request: {user_text}"
+                )
             async for ev in self._run_on(
                 self.local_backend,
                 turn_id,
-                user_text,
+                fallback_text,
                 session_id=session_id,
                 turn=active_turn,
                 model_name="local",

@@ -112,6 +112,11 @@ _FORBIDDEN_AGENT_ARG_SUFFIXES = (
     "_cmd",
     "_command",
 )
+_FORBIDDEN_AGENT_ARG_SEGMENT_RE = re.compile(
+    r"(?:^|_)(?:url|uri|href|link|endpoint|address|path|paths|filepath|filename|"
+    r"file|dir|dirpath|directory|folder|cwd)(?:$|_)",
+    re.IGNORECASE,
+)
 
 
 def _is_path_annotation(ann: Any) -> bool:
@@ -125,11 +130,29 @@ def _is_path_annotation(ann: Any) -> bool:
     return False
 
 
-def _is_forbidden_agent_arg(name: str, ann: Any) -> bool:
+def is_forbidden_agent_arg(
+    name: str,
+    ann: Any = None,
+    *,
+    schema_spec: dict[str, Any] | None = None,
+) -> bool:
+    """Single forbidden-argument classifier shared by `Registry` and MCP `sync`."""
     low = name.lower()
+    if low.endswith(("_id", "_ids")):
+        return _is_path_annotation(ann)
     if low in _FORBIDDEN_AGENT_ARG_NAMES or low.endswith(_FORBIDDEN_AGENT_ARG_SUFFIXES):
         return True
-    return _is_path_annotation(ann)
+    if _FORBIDDEN_AGENT_ARG_SEGMENT_RE.search(low) is not None:
+        return True
+    if _is_path_annotation(ann):
+        return True
+    return bool(
+        isinstance(schema_spec, dict)
+        and schema_spec.get("format") in ("uri", "uri-reference")
+    )
+
+
+_is_forbidden_agent_arg = is_forbidden_agent_arg
 
 
 def _extract_handler_args(h: "Handler") -> list[tuple[str, Any]]:

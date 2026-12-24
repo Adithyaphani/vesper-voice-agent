@@ -78,6 +78,8 @@ class SlotConfig(BaseModel):
     values: list[str] = Field(default_factory=list)
     optional: bool = False
     source: str | None = Field(default=None, alias="from")
+    allow_exact_file: bool = False
+    parse_time: bool = False
 
     def to_spec(self) -> SlotSpec:
         """Convert this YAML slot configuration into a runtime `SlotSpec`."""
@@ -86,6 +88,8 @@ class SlotConfig(BaseModel):
             values=list(self.values),
             optional=self.optional,
             source=self.source,
+            allow_exact_file=self.allow_exact_file,
+            parse_time=self.parse_time,
         )
 
 

@@ -71,7 +71,11 @@ from .adapters import current_turn_var
 from .budget import budget_error_message, budget_ok, get_tool_budget
 from .hitl import ask_user, hitl_middleware, parse_interrupt, respond_decision
 from .middleware import ToolErrorMiddleware
-from .models import LOCAL_UNAVAILABLE_MESSAGE, is_cloud_failure
+from .models import (
+    LOCAL_UNAVAILABLE_MESSAGE,
+    CloudRedactionMiddleware,
+    is_cloud_failure,
+)
 
 log = logging.getLogger(__name__)
 
@@ -186,6 +190,7 @@ class LangChainBackend(AgentBackend):
         model_name: str = "local",
         is_cloud: bool = False,
         raise_on_unavailable: bool = False,
+        blocked_tool_names: frozenset[str] = frozenset(),
     ):
         """Initialise the LangChain agent graph, middleware stack, and session guards.
 
@@ -220,6 +225,8 @@ class LangChainBackend(AgentBackend):
             hitl_middleware(),
             ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS, exit_behavior="end"),
         ]
+        if is_cloud and blocked_tool_names:
+            middleware.insert(0, CloudRedactionMiddleware(blocked_tool_names))
         self.agent = create_agent(
             model=llm if llm else make_llm(cfg),
             # Put ask_user first so quantised local models reliably attend to it even with 13-25+ tools.

@@ -40,6 +40,7 @@ import time
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from ..router.normalize import normalize
@@ -120,11 +121,15 @@ class NeedsPreference:
     word: str
 
 
+UnparseableCode = Literal["past", "empty", "invalid", "unrecognized"]
+
+
 @dataclass(frozen=True)
 class Unparseable:
-    """Failed time parse with a user-facing `reason`."""
+    """Failed time parse with a user-facing `reason` and structured `code`."""
 
     reason: str
+    code: UnparseableCode = "unrecognized"
 
 
 WhenOutcome = Parsed | NeedsPreference | Unparseable
@@ -256,7 +261,7 @@ def parse_when(
     """Deterministically parse a natural-language time expression or ISO string."""
     raw = text.strip()
     if not raw:
-        return Unparseable("no time given")
+        return Unparseable("no time given", code="empty")
 
     tz_obj, tz_name = _resolve_tz(tz, now)
     now_local = (
@@ -275,20 +280,20 @@ def parse_when(
             else:
                 iso_dt = iso_dt.astimezone(tz_obj)
             if (iso_dt - now_local).total_seconds() < MIN_LEAD_S:
-                return Unparseable("that time has passed")
+                return Unparseable("that time has passed", code="past")
             return Parsed(due_at=iso_dt, raw=raw)
 
     # 1. Normalize number words -> digits while preserving ':'
     norm = normalize(raw)
     if not norm:
-        return Unparseable("no time given")
+        return Unparseable("no time given", code="empty")
 
     # 2. Explicit relative durations ("in 10 minutes", "in an hour", "in 2 hours 30 minutes")
     delta = _parse_relative_duration(norm)
     if delta is not None:
         due = now_local + delta
         if (due - now_local).total_seconds() < MIN_LEAD_S:
-            return Unparseable("that time has passed")
+            return Unparseable("that time has passed", code="past")
         return Parsed(due_at=due, raw=raw)
 
     # 3. Time word paired with an explicit clock time ("8 in the morning", "at 6 in the evening")
@@ -315,7 +320,7 @@ def parse_when(
         hr = int(m_bare.group(1))
         mn = int(m_bare.group(2)) if m_bare.group(2) is not None else 0
         if hr > 23 or mn > 59:
-            return Unparseable(f"invalid clock time: {raw!r}")
+            return Unparseable(f"invalid clock time: {raw!r}", code="invalid")
         candidates: list[datetime] = []
         if 1 <= hr <= 12:
             for h24 in (hr % 12, (hr % 12) + 12):
@@ -333,7 +338,7 @@ def parse_when(
                 if (cand - now_local).total_seconds() >= MIN_LEAD_S:
                     candidates.append(cand)
         if not candidates:
-            return Unparseable("that time has passed")
+            return Unparseable("that time has passed", code="past")
         return Parsed(due_at=min(candidates), raw=raw)
 
     # 6. Delegate remaining natural-language dates/times to dateparser
@@ -354,7 +359,7 @@ def parse_when(
         if stripped != work:
             dt = dateparser.parse(stripped, settings=dp_settings)
     if dt is None:
-        return Unparseable(f"could not understand time {raw!r}")
+        return Unparseable(f"could not understand time {raw!r}", code="unrecognized")
 
     dt_local = dt.astimezone(tz_obj)
     # If dateparser picked a clock time earlier today for e.g. "at 8 am", bump to tomorrow
@@ -380,7 +385,7 @@ def parse_when(
         dt_local = dt_local + timedelta(days=1)
 
     if (dt_local - now_local).total_seconds() < MIN_LEAD_S:
-        return Unparseable("that time has passed")
+        return Unparseable("that time has passed", code="past")
     return Parsed(due_at=dt_local, raw=raw)
 
 

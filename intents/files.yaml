@@ -8,7 +8,7 @@
     - "search files for {query}"
     - "locate [the] {query}"
   slots:
-    query: {type: text}
+    query: {type: text, allow_exact_file: true}
   semantic: true
 
 - id: files.list

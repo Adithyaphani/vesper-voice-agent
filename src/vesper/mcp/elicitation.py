@@ -35,7 +35,9 @@ active_handler_ctx: ContextVar[HandlerContext | None] = ContextVar(
 _SECRET_RE = re.compile(
     r"(?:^|[^a-zA-Z0-9])(?:password|passwd|passphrase|secret|api[_\s-]?key|access[_\s-]?key|"
     r"private[_\s-]?key|auth[_\s-]?key|token|bearer|credential|credentials|"
-    r"pin[_\s-]?code|pin|ssn|social\s+security|credit\s+card|cvv)(?:$|[^a-zA-Z0-9])",
+    r"pin[_\s-]?code|pin|ssn|social[_\s-]+security|credit[_\s-]+card|cvv|cvc|"
+    r"otp|2fa|totp|verification[_\s-]+code|recovery[_\s-]+code|seed[_\s-]+phrase)"
+    r"(?:$|[^a-zA-Z0-9])",
     re.IGNORECASE,
 )
 

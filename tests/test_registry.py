@@ -116,7 +116,6 @@ def test_placeholders_preserve_phase1_model_names():
     names = {reg.model_name(h) for h in reg.agent_tools_for_profile("core")}
     assert {
         "get_time",
-        "add",
         "search_files",
         "set_reminder",
         "get_date",
