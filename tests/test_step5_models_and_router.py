@@ -105,6 +105,7 @@ def _cloud_cfg(
     daily_token_cap: int | None = None,
     deny_tools: list[str] | None = None,
     core_model: str = "cloud",
+    state_dir: Path | None = None,
 ) -> Config:
     p = port or _unused_loopback_port()
     return Config(
@@ -119,6 +120,7 @@ def _cloud_cfg(
             )
         ),
         profiles=ProfilesConfig(core=ProfileConfig(model=core_model)),
+        **({"state_dir": state_dir} if state_dir is not None else {}),
     )
 
 
@@ -221,7 +223,7 @@ async def test_dead_port_cloud_turn_falls_back_to_local_and_supervisor_recovers(
     tmp_path: Path,
 ):
     dead_port = _unused_loopback_port()
-    cfg = _cloud_cfg(port=dead_port, core_model="cloud")
+    cfg = _cloud_cfg(port=dead_port, core_model="cloud", state_dir=tmp_path)
     clk = _FakeClock(50.0)
     table = ModelTable(cfg, clock=clk)
 

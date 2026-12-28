@@ -71,7 +71,7 @@ class Trace:
 
     def dump(self, path: str = "trace.jsonl") -> None:
         """Append this turn's marks and metadata as one JSON line to `path`."""
-        out = Path(path)
+        out = Path(path).expanduser()
         out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
             "turn_id": self.turn_id,
