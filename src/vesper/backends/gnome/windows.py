@@ -1,4 +1,46 @@
-"""GNOME Shell Wayland/X11 WindowManager via Window Calls D-Bus extension + Shell Eval fallback."""
+"""GNOME Shell Wayland/X11 `WindowManager` via Window Calls D-Bus extension + Shell `Eval` fallback.
+
+Layer:
+    Backends / GNOME. Production `WindowManager` implementation talking to
+    GNOME Shell over the session D-Bus via `dbus_fast`.
+
+Boundaries:
+    - Compositor window operations only; window fuzzy matching, `saw_untrusted`
+      tainting, confirmation prompts, and undo inverses live in
+      `handlers/windows.py` and `Dispatcher`.
+
+Feature flags:
+    - Active on GNOME when `features.windows` is enabled.
+
+Concurrency:
+    - Maintains a lazy session-bus `MessageBus` protected by an
+      `asyncio.Lock`; every D-Bus call is bounded by `timeout_s` (default
+      `3.0` s).
+
+Invariants:
+    - Prefers `org.gnome.Shell.Extensions.Windows` (the Wayland-safe "Window
+      Calls" GNOME Shell extension) so stock GNOME Wayland sessions require no
+      unsafe mode.
+    - Falls back automatically to `org.gnome.Shell.Eval` (`Meta.Window` GJS
+      snippets) when the Window Calls extension is absent and `Eval` is
+      permitted.
+    - Translates GNOME's 0-based workspace indices to Vesper's 1-based virtual
+      desktop numbers.
+    - Missing or non-integer window IDs raise `WindowNotFoundError`.
+
+Failure modes:
+    - Missing window IDs raise `WindowNotFoundError("That window is gone")`.
+    - Invalid tile sides or out-of-range virtual desktops raise `ValueError`.
+    - Unavailable GNOME Shell D-Bus interfaces or timeouts raise
+      `RuntimeError` / `TimeoutError`.
+
+Side effects:
+    - Connects to the user session D-Bus and queries or mutates Mutter windows
+      in GNOME Shell.
+
+References:
+    - Phase 2 Guide v2.0.6 (§6), ADR 0003.
+"""
 
 import asyncio
 import contextlib
@@ -25,7 +67,7 @@ _DEFAULT_WORKAREA = Geometry(0, 0, 1920, 1080)
 
 
 def _tile_geometry_for_area(area: Geometry, side: str) -> Geometry:
-    """Compute half/quarter tile geometry inside `area` for a normalized tile side."""
+    """Compute half- or quarter-screen tile `Geometry` inside `area` for `side`."""
     norm = normalize_tile_side(side)
     half_w = area.width // 2
     rem_w = area.width - half_w
@@ -45,7 +87,7 @@ def _tile_geometry_for_area(area: Geometry, side: str) -> Geometry:
 
 
 def _win_from_gnome_dict(d: dict[str, Any]) -> Win:
-    """Convert a Window Calls or GNOME Shell Eval window dict into a `Win`."""
+    """Convert a Window Calls or GNOME Shell `Eval` window payload into a `Win`."""
     workspace_raw = d.get("workspace", 0)
     # GNOME Shell workspaces are 0-indexed; Vesper exposes 1-based desktop indices.
     if d.get("_one_based_desktop"):
@@ -57,7 +99,7 @@ def _win_from_gnome_dict(d: dict[str, Any]) -> Win:
     if isinstance(maximized_raw, bool):
         maximized = maximized_raw
     else:
-        # Meta.MaximizeFlags: HORIZONTAL=1, VERTICAL=2, BOTH=3
+        # Meta.MaximizeFlags: HORIZONTAL=1, VERTICAL=2, BOTH=3.
         maximized = int(maximized_raw) == 3
 
     return Win(
@@ -73,14 +115,18 @@ def _win_from_gnome_dict(d: dict[str, Any]) -> Win:
 
 
 def _parse_win_id(win_id: str) -> int:
+    """Parse Mutter's unsigned integer window ID from `win_id`, raising `WindowNotFoundError` if invalid."""
     try:
-        return int(win_id)
+        val = int(win_id)
     except (TypeError, ValueError) as exc:
         raise WindowNotFoundError("That window is gone") from exc
+    if val < 0:
+        raise WindowNotFoundError("That window is gone")
+    return val
 
 
 class GnomeWindowManager:
-    """GNOME Shell window manager backed by Window Calls D-Bus extension with Shell Eval fallback."""
+    """Production GNOME Shell window manager using Window Calls D-Bus with Shell `Eval` fallback."""
 
     def __init__(
         self,
@@ -88,12 +134,14 @@ class GnomeWindowManager:
         timeout_s: float = 3.0,
         bus: MessageBus | None = None,
     ) -> None:
+        """Initialise the GNOME window manager with D-Bus call `timeout_s` (seconds) and optional test `bus`."""
         self._timeout_s = timeout_s
         self._bus: MessageBus | None = bus
         self._owns_bus = bus is None
         self._lock = asyncio.Lock()
 
     async def _ensure_connected(self) -> MessageBus:
+        """Lazily open and return the session `MessageBus` connection."""
         if self._bus is not None and getattr(self._bus, "connected", True):
             return self._bus
         async with self._lock:
@@ -104,7 +152,7 @@ class GnomeWindowManager:
             return self._bus
 
     async def aclose(self) -> None:
-        """Disconnect the session D-Bus connection cleanly."""
+        """Disconnect the owned session D-Bus connection cleanly."""
         if self._bus is not None and self._owns_bus:
             with contextlib.suppress(Exception):
                 self._bus.disconnect()
@@ -116,7 +164,7 @@ class GnomeWindowManager:
         signature: str = "",
         body: list[Any] | None = None,
     ) -> Message | None:
-        """Call a method on `org.gnome.Shell.Extensions.Windows`; return None if extension absent."""
+        """Invoke `member` on `org.gnome.Shell.Extensions.Windows`; return `None` if extension is absent."""
         bus = await self._ensure_connected()
         msg = Message(
             destination=_SHELL_DEST,
@@ -145,7 +193,7 @@ class GnomeWindowManager:
         return reply
 
     async def _eval_js(self, body_js: str) -> dict[str, Any]:
-        """Run a short GNOME Shell JS snippet via `org.gnome.Shell.Eval` and parse JSON reply."""
+        """Execute a GJS snippet via `org.gnome.Shell.Eval` and return the parsed JSON dictionary."""
         bus = await self._ensure_connected()
         wrapped = (
             "(function() {\n"
@@ -188,6 +236,7 @@ class GnomeWindowManager:
         return data
 
     async def _wc_details(self, wid: int) -> dict[str, Any] | None:
+        """Fetch parsed `Details(wid)` JSON from Window Calls, or `None` if the extension is absent."""
         reply = await self._call_wc("Details", "u", [wid])
         if reply is None:
             return None
@@ -195,13 +244,14 @@ class GnomeWindowManager:
         return json.loads(raw)
 
     async def list(self) -> list[Win]:
+        """List all normal open Mutter windows (excluding panels, desktop, and `skip_taskbar` actors)."""
         reply = await self._call_wc("List")
         if reply is not None:
             raw = str(reply.body[0]) if reply.body else "[]"
             items: list[dict[str, Any]] = json.loads(raw)
             out: list[Win] = []
             for item in items:
-                # Filter to normal windows when window_type is present (Meta.WindowType.NORMAL == 0)
+                # Filter to normal windows when window_type is present (Meta.WindowType.NORMAL == 0).
                 if "window_type" in item and int(item["window_type"]) != 0:
                     continue
                 out.append(_win_from_gnome_dict(item))
@@ -230,6 +280,7 @@ class GnomeWindowManager:
         return [_win_from_gnome_dict(item) for item in data.get("windows", [])]
 
     async def active(self) -> Win | None:
+        """Return the currently focused GNOME window, or `None`."""
         reply = await self._call_wc("List")
         if reply is not None:
             raw = str(reply.body[0]) if reply.body else "[]"
@@ -262,6 +313,11 @@ class GnomeWindowManager:
         return _win_from_gnome_dict(raw_win) if raw_win else None
 
     async def focus(self, win_id: str) -> None:
+        """Unminimise (if needed) and activate `win_id` in GNOME Shell.
+
+        Raises:
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         wid = _parse_win_id(win_id)
         reply = await self._call_wc("Activate", "u", [wid])
         if reply is not None:
@@ -281,6 +337,11 @@ class GnomeWindowManager:
         await self._eval_js(body)
 
     async def close(self, win_id: str) -> None:
+        """Request GNOME Shell to close `win_id`.
+
+        Raises:
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         wid = _parse_win_id(win_id)
         reply = await self._call_wc("Close", "u", [wid])
         if reply is not None:
@@ -306,9 +367,14 @@ class GnomeWindowManager:
         maximized: bool | None = None,
         fullscreen: bool | None = None,
     ) -> None:
+        """Apply any non-`None` state flags (`fullscreen`, `maximized`, `minimized`) to `win_id`.
+
+        Raises:
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         wid = _parse_win_id(win_id)
 
-        # Try Window Calls extension when fullscreen is not requested (Window Calls lacks Fullscreen).
+        # Window Calls exposes Maximize/Unmaximize and Minimize/Unminimize, but not Fullscreen.
         if fullscreen is None:
             handled = False
             if maximized is not None:
@@ -361,6 +427,12 @@ class GnomeWindowManager:
         await self._eval_js(body)
 
     async def tile(self, win_id: str, side: str) -> None:
+        """Unmaximise, focus, and snap `win_id` to `side` of its monitor work area.
+
+        Raises:
+            ValueError: If `side` is not a supported tile side.
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         norm_side = normalize_tile_side(side)
         wid = _parse_win_id(win_id)
 
@@ -415,6 +487,11 @@ class GnomeWindowManager:
         await self.set_geometry(win_id, target_geom)
 
     async def geometry(self, win_id: str) -> Geometry:
+        """Read frame `Geometry` for `win_id` in compositor pixels.
+
+        Raises:
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         wid = _parse_win_id(win_id)
         details = await self._wc_details(wid)
         if details is not None:
@@ -450,6 +527,11 @@ class GnomeWindowManager:
         )
 
     async def set_geometry(self, win_id: str, g: Geometry) -> None:
+        """Move and resize `win_id` to `g` in compositor pixels.
+
+        Raises:
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         wid = _parse_win_id(win_id)
         reply = await self._call_wc(
             "MoveResize",
@@ -472,6 +554,12 @@ class GnomeWindowManager:
         await self._eval_js(body)
 
     async def move_to_desktop(self, win_id: str, desktop: int) -> None:
+        """Move `win_id` to 1-based virtual `desktop`, raising `ValueError` if out of range.
+
+        Raises:
+            ValueError: If `desktop < 1` or exceeds the available workspace count.
+            WindowNotFoundError: If `win_id` no longer exists.
+        """
         if desktop < 1:
             raise ValueError("Desktop number must be at least 1")
         wid = _parse_win_id(win_id)

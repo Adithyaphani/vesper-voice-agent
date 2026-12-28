@@ -1,4 +1,34 @@
-"""GNOME screenshot adapter (`gnome-screenshot` CLI with GNOME Shell D-Bus fallback)."""
+"""GNOME screenshot adapter (`gnome-screenshot` CLI with GNOME Shell D-Bus fallback).
+
+Layer:
+    Backends / GNOME. Implements `Screenshot` using `gnome-screenshot` when
+    installed, falling back to `org.gnome.Shell.Screenshot` over D-Bus.
+
+Boundaries:
+    - Assumes `dest` has already been validated by `resolve_allowed()` in
+      `handlers/system/shot.py`.
+
+Feature flags:
+    - Active on GNOME when `features.system_handlers` is enabled.
+
+Concurrency:
+    - Async subprocess (`gnome-screenshot`) and `dbus_fast` session-bus calls
+      on the daemon's `asyncio` event loop.
+
+Invariants:
+    - Suppresses flash and cursor capture on D-Bus (`flash=False`,
+      `include_cursor=False`) so screenshots remain unobtrusive.
+
+Failure modes:
+    - Raises `RuntimeError` when neither `gnome-screenshot` nor
+      `org.gnome.Shell.Screenshot` succeeds.
+
+Side effects:
+    - Creates parent directories and writes a PNG screenshot to `dest`.
+
+References:
+    - Phase 2 Guide v2.0.6 (§5.3).
+"""
 
 import shutil
 from pathlib import Path
@@ -11,10 +41,14 @@ _SHELL_SCREENSHOT_IFACE = "org.gnome.Shell.Screenshot"
 
 
 class GnomeScreenshot:
+    """`Screenshot` implementation invoking `gnome-screenshot` or `org.gnome.Shell.Screenshot`."""
+
     def __init__(self, runner: Runner = run_cmd):
+        """Initialise the screenshot adapter with an optional subprocess `runner`."""
         self.runner = runner
 
     async def _dbus_take(self, mode: str, dest: Path) -> bool:
+        """Capture a screenshot via `org.gnome.Shell.Screenshot` over session D-Bus."""
         from dbus_fast import Message, MessageType
         from dbus_fast.aio import MessageBus
 
@@ -46,6 +80,11 @@ class GnomeScreenshot:
             bus.disconnect()
 
     async def take(self, mode: str, dest: Path) -> Path:
+        """Capture an `"active"` (`-w`) or `"full"` screenshot to `dest` and return `dest`.
+
+        Raises:
+            RuntimeError: If screenshot capture fails across CLI and D-Bus paths.
+        """
         dest.parent.mkdir(parents=True, exist_ok=True)
         if self.runner is not run_cmd or shutil.which("gnome-screenshot"):
             argv = (

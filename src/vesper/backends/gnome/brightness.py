@@ -1,4 +1,37 @@
-"""Screen brightness adapter via `brightnessctl`, GNOME Power D-Bus, and sysfs/logind fallback."""
+"""Screen brightness adapter via `brightnessctl`, GNOME Power D-Bus, and sysfs/logind fallback.
+
+Layer:
+    Backends / GNOME. Implements `BrightnessControl` for laptops and systems
+    with a kernel backlight under `/sys/class/backlight`.
+
+Boundaries:
+    - Clamps brightness to `[1, 100]` percent so the internal display is never
+      blacked out completely.
+
+Feature flags:
+    - Populated in `build_gnome_backends()` only when `has_system_backlight()`
+      is `True` (or `has_backlight=True`).
+
+Concurrency:
+    - Async CLI (`brightnessctl`) and `dbus_fast` session/system-bus calls on
+      the daemon's `asyncio` event loop.
+
+Invariants:
+    - Tries `brightnessctl` first; falls back to GNOME Settings Daemon Power
+      (`org.gnome.SettingsDaemon.Power.Screen`, GNOME <= 48), and finally to
+      direct `/sys/class/backlight` reads paired with unprivileged
+      `org.freedesktop.login1.Session.SetBrightness` writes (GNOME 49+).
+
+Failure modes:
+    - Raises `RuntimeError` if none of the three backlight paths succeeds.
+
+Side effects:
+    - Reads `/sys/class/backlight` and adjusts hardware backlight via
+      `brightnessctl`, GNOME Power D-Bus, or `systemd-logind` D-Bus.
+
+References:
+    - Phase 2 Guide v2.0.6 (§5.3).
+"""
 
 import re
 import shutil
@@ -17,12 +50,13 @@ _LOGIND_SESSION_IFACE = "org.freedesktop.login1.Session"
 
 
 def has_system_backlight() -> bool:
+    """Return `True` if `/sys/class/backlight` exists and contains at least one device."""
     bl = Path("/sys/class/backlight")
     return bl.is_dir() and any(bl.iterdir())
 
 
 def _sysfs_backlight_device() -> tuple[str, int, int] | None:
-    """Return `(device_name, brightness, max_brightness)` from `/sys/class/backlight`."""
+    """Return `(device_name, brightness, max_brightness)` from `/sys/class/backlight`, or `None`."""
     bl = Path("/sys/class/backlight")
     if not bl.is_dir():
         return None
@@ -40,10 +74,14 @@ def _sysfs_backlight_device() -> tuple[str, int, int] | None:
 
 
 class GnomeBrightness:
+    """`BrightnessControl` using `brightnessctl`, GNOME Power D-Bus, and sysfs/logind fallback."""
+
     def __init__(self, runner: Runner = run_cmd):
+        """Initialise the brightness adapter with an optional subprocess `runner`."""
         self.runner = runner
 
     async def _dbus_get_percent(self) -> int | None:
+        """Read `Brightness` (`0`–`100`) from `org.gnome.SettingsDaemon.Power.Screen` (GNOME <= 48)."""
         from dbus_fast import Message, MessageType
         from dbus_fast.aio import MessageBus
 
@@ -68,6 +106,7 @@ class GnomeBrightness:
             bus.disconnect()
 
     async def _dbus_set_percent(self, percent: int) -> bool:
+        """Write `Brightness` (`1`–`100`) to `org.gnome.SettingsDaemon.Power.Screen` (GNOME <= 48)."""
         from dbus_fast import Message, MessageType, Variant
         from dbus_fast.aio import MessageBus
 
@@ -89,6 +128,7 @@ class GnomeBrightness:
             bus.disconnect()
 
     async def _logind_set_percent(self, percent: int) -> bool:
+        """Set raw hardware backlight via `org.freedesktop.login1.Session.SetBrightness` (GNOME 49+)."""
         from dbus_fast import BusType, Message, MessageType
         from dbus_fast.aio import MessageBus
 
@@ -114,6 +154,11 @@ class GnomeBrightness:
             bus.disconnect()
 
     async def get_brightness(self) -> int:
+        """Return current backlight brightness percentage (`0`–`100`).
+
+        Raises:
+            RuntimeError: If brightness cannot be read via CLI, D-Bus, or sysfs.
+        """
         if self.runner is not run_cmd or shutil.which("brightnessctl"):
             rc, out, err = await self.runner("brightnessctl", "-m")
             if rc == 0:
@@ -132,6 +177,11 @@ class GnomeBrightness:
         raise RuntimeError("Could not read screen brightness.")
 
     async def set_brightness(self, percent: int) -> None:
+        """Set backlight brightness percentage, clamped to `[1, 100]`.
+
+        Raises:
+            RuntimeError: If brightness cannot be updated via CLI, GNOME D-Bus, or logind.
+        """
         clamped = max(1, min(100, int(percent)))
         if self.runner is not run_cmd or shutil.which("brightnessctl"):
             rc, _out, err = await self.runner("brightnessctl", "set", f"{clamped}%")
@@ -146,6 +196,11 @@ class GnomeBrightness:
         raise RuntimeError("Could not set screen brightness.")
 
     async def adjust_brightness(self, delta: int) -> None:
+        """Adjust backlight brightness by `delta` percentage points.
+
+        Raises:
+            RuntimeError: If reading or updating the backlight fails.
+        """
         sign = "+" if delta >= 0 else "-"
         step = abs(int(delta))
         if self.runner is not run_cmd or shutil.which("brightnessctl"):

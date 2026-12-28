@@ -122,6 +122,8 @@ async def test_gnome_cli_adapters_with_fake_runner(tmp_path: Path):
             return 0, "enabled\n", ""
         if argv[:2] == ("bluetoothctl", "show"):
             return 0, "Controller AA:BB\n\tPowered: yes\n", ""
+        if argv[:2] == ("playerctl", "metadata"):
+            return 0, "Playing\tMiles Davis\tSo What\n", ""
         if argv[:1] == ("gnome-screenshot",):
             out = Path(argv[argv.index("-f") + 1])
             out.write_bytes(b"PNG")
@@ -166,10 +168,51 @@ async def test_gnome_cli_adapters_with_fake_runner(tmp_path: Path):
     assert b.media is not None
     assert await b.media.pause() == "player"
     assert ["playerctl", "pause"] in [c[0] for c in calls]
+    assert await b.media.now_playing() == {
+        "title": "So What",
+        "artist": "Miles Davis",
+        "status": "Playing",
+        "player": "player",
+    }
 
     assert b.apps is not None
     await b.apps.launch_desktop("/usr/share/applications/org.gnome.Nautilus.desktop")
     assert any("gio" in c[0] for c in calls)
+
+
+async def test_write_selection_daemon_does_not_hang_on_forking_child(tmp_path: Path):
+    """Verify `_write_selection_daemon` returns promptly when a child forks like `wl-copy`."""
+    import os
+    import signal
+    import sys
+
+    from vesper.backends.gnome.clip import _write_daemon_stdin
+
+    out_file = tmp_path / "copied.txt"
+    pid_file = tmp_path / "daemon.pid"
+    script = (
+        "import os, sys, time\n"
+        "data = sys.stdin.buffer.read()\n"
+        f"open({str(out_file)!r}, 'wb').write(data)\n"
+        "pid = os.fork()\n"
+        "if pid == 0:\n"
+        "    time.sleep(10)\n"
+        "    os._exit(0)\n"
+        f"open({str(pid_file)!r}, 'w').write(str(pid))\n"
+    )
+    rc = await _write_daemon_stdin(
+        sys.executable, "-c", script, data=b"wayland-clip", timeout=1.0
+    )
+    try:
+        assert rc == 0
+        assert out_file.read_bytes() == b"wayland-clip"
+    finally:
+        if pid_file.exists():
+            child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            try:
+                os.kill(child_pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 def test_tile_geometry_and_win_dict_parsing():
