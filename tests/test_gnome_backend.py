@@ -143,7 +143,7 @@ async def test_gnome_cli_adapters_with_fake_runner(tmp_path: Path):
     await b.brightness.set_brightness(80)
     await b.brightness.adjust_brightness(-10)
     assert ["brightnessctl", "set", "80%"] in [c[0] for c in calls]
-    assert ["brightnessctl", "set", "10%-"] in [c[0] for c in calls]
+    assert ["brightnessctl", "set", "50%"] in [c[0] for c in calls]
 
     assert b.clipboard is not None
     assert await b.clipboard.read() == "hello from gnome"
@@ -414,8 +414,6 @@ def test_sysfs_backlight_device_reader(tmp_path: Path, monkeypatch):
     dev.mkdir(parents=True)
     (dev / "brightness").write_text("655\n", encoding="utf-8")
     (dev / "max_brightness").write_text("65535\n", encoding="utf-8")
-    monkeypatch.setattr(br_mod, "_SYSFS_BACKLIGHT", bl, raising=False)
-    # Direct Path patch on the module function
     orig_path = br_mod.Path
 
     def _fake_path(p):
@@ -425,6 +423,451 @@ def test_sysfs_backlight_device_reader(tmp_path: Path, monkeypatch):
 
     monkeypatch.setattr(br_mod, "Path", _fake_path)
     assert br_mod._sysfs_backlight_device() == ("amdgpu_bl2", 655, 65535)
+
+
+async def test_brightness_adjust_clamps_to_minimum_one_percent():
+    """`adjust_brightness(-10)` from 5% clamps to 1% (never 0% blackout)."""
+    calls: list[list[str]] = []
+    current_pct = 5
+
+    async def fake_runner(
+        *argv: str, timeout: float = 5.0, stdin: bytes | None = None
+    ) -> tuple[int, str, str]:
+        calls.append(list(argv))
+        if argv[:2] == ("brightnessctl", "-m"):
+            return 0, f"amdgpu_bl2,backlight,13,{current_pct}%,255\n", ""
+        return 0, "", ""
+
+    br = GnomeBrightness(runner=fake_runner)
+    await br.adjust_brightness(-10)
+    assert ["brightnessctl", "set", "1%"] in calls
+    assert ["brightnessctl", "set", "0%"] not in calls
+
+    calls.clear()
+    current_pct = 95
+    await br.adjust_brightness(15)
+    assert ["brightnessctl", "set", "100%"] in calls
+
+
+async def test_brightness_dbus_and_sysfs_logind_fallbacks_when_dbus_raises(
+    tmp_path: Path, monkeypatch
+):
+    """If session D-Bus raises `OSError`/`TimeoutError`, brightness falls back to sysfs + logind."""
+    import dbus_fast.aio as dbus_aio
+    from dbus_fast import BusType, Variant
+
+    from vesper.backends.gnome import brightness as br_mod
+
+    monkeypatch.setattr(br_mod.shutil, "which", lambda _name: None)
+
+    bl = tmp_path / "backlight"
+    dev = bl / "amdgpu_bl2"
+    dev.mkdir(parents=True)
+    (dev / "brightness").write_text("2500\n", encoding="utf-8")
+    (dev / "max_brightness").write_text("10000\n", encoding="utf-8")
+    orig_path = br_mod.Path
+    monkeypatch.setattr(
+        br_mod,
+        "Path",
+        lambda p: bl if str(p) == "/sys/class/backlight" else orig_path(p),
+    )
+
+    system_calls: list[tuple[str, list[Any]]] = []
+
+    class _FakeMessageBus:
+        def __init__(self, bus_type: BusType = BusType.SESSION, **_kw) -> None:
+            self.bus_type = bus_type
+
+        async def connect(self):
+            if self.bus_type == BusType.SESSION:
+                raise OSError("session D-Bus socket unavailable")
+            return self
+
+        async def call(self, msg):
+            system_calls.append((msg.member, list(msg.body or [])))
+            return _FakeReply(body=[])
+
+        def disconnect(self) -> None:
+            pass
+
+    monkeypatch.setattr(dbus_aio, "MessageBus", _FakeMessageBus)
+
+    br = GnomeBrightness()
+    # Session D-Bus raised OSError -> falls through cleanly to sysfs (2500 / 10000 = 25%).
+    assert await br.get_brightness() == 25
+    # Session D-Bus raised OSError -> falls through cleanly to system-bus logind SetBrightness.
+    await br.set_brightness(40)
+    assert system_calls == [("SetBrightness", ["backlight", "amdgpu_bl2", 4000])]
+
+    # Also verify GNOME Power session D-Bus path when session D-Bus succeeds (GNOME <= 48).
+    session_calls: list[tuple[str, list[Any]]] = []
+
+    class _SessionBusOk:
+        def __init__(self, **_kw) -> None:
+            pass
+
+        async def connect(self):
+            return self
+
+        async def call(self, msg):
+            session_calls.append((msg.member, list(msg.body or [])))
+            if msg.member == "Get":
+                return _FakeReply(body=[Variant("i", 68)])
+            return _FakeReply(body=[])
+
+        def disconnect(self) -> None:
+            pass
+
+    monkeypatch.setattr(dbus_aio, "MessageBus", _SessionBusOk)
+    assert await br.get_brightness() == 68
+    await br.set_brightness(55)
+    assert any(m == "Set" for m, _ in session_calls)
+
+
+def test_has_gsd_brightness_and_build_gnome_backends_missing_bins(monkeypatch):
+    """`check_bins=True` disables missing CLI-only adapters and checks `has_gsd_brightness`."""
+    import subprocess
+
+    import vesper.backends.gnome as gnome_mod
+    from vesper.backends.gnome import brightness as br_mod
+
+    monkeypatch.setattr(br_mod.shutil, "which", lambda _n: "/usr/bin/busctl")
+    monkeypatch.setattr(
+        br_mod.subprocess,
+        "run",
+        lambda *_a, **_kw: subprocess.CompletedProcess(
+            [], 0, stdout="i 75\n", stderr=""
+        ),
+    )
+    assert br_mod.has_gsd_brightness() is True
+
+    monkeypatch.setattr(
+        br_mod.subprocess,
+        "run",
+        lambda *_a, **_kw: subprocess.CompletedProcess(
+            [], 0, stdout="i -1\n", stderr=""
+        ),
+    )
+    assert br_mod.has_gsd_brightness() is False
+
+    # Missing all CLI binaries with check_bins=True and no backlight
+    monkeypatch.setattr(gnome_mod.shutil, "which", lambda _n: None)
+    monkeypatch.setattr(gnome_mod, "has_system_backlight", lambda: False)
+    monkeypatch.setattr(gnome_mod, "has_gsd_brightness", lambda: False)
+
+    b = gnome_mod.build_gnome_backends(check_bins=True)
+    assert b.audio is None
+    assert b.network is None
+    assert b.clipboard is None
+    assert b.brightness is None
+    # D-Bus-capable adapters remain populated
+    assert b.media is not None
+    assert b.screenshot is not None
+    assert b.power is not None
+    assert b.windows is not None
+
+
+async def test_power_dbus_lock_fallback_and_error_handling(monkeypatch):
+    """`GnomePower` falls back to `org.gnome.ScreenSaver.Lock` and wraps D-Bus errors cleanly."""
+    import dbus_fast.aio as dbus_aio
+
+    from vesper.backends.gnome import power as pwr_mod
+
+    async def failing_loginctl(*_argv: str, **_kw) -> tuple[int, str, str]:
+        return 1, "", "Failed to lock session"
+
+    # Use run_cmd sentinel via monkeypatch so live D-Bus fallback path executes
+    monkeypatch.setattr(pwr_mod, "run_cmd", failing_loginctl)
+
+    locked = []
+
+    class _LockBusOk:
+        async def connect(self):
+            return self
+
+        async def call(self, msg):
+            locked.append(msg.member)
+            return _FakeReply(body=[])
+
+        def disconnect(self) -> None:
+            pass
+
+    monkeypatch.setattr(dbus_aio, "MessageBus", _LockBusOk)
+    pwr = GnomePower(runner=failing_loginctl)
+    await pwr.lock_screen()
+    assert locked == ["Lock"]
+
+    class _LockBusBoom:
+        async def connect(self):
+            raise TimeoutError("D-Bus connect timed out")
+
+    monkeypatch.setattr(dbus_aio, "MessageBus", _LockBusBoom)
+    with pytest.raises(RuntimeError, match="Failed to lock session"):
+        await pwr.lock_screen()
+
+
+async def test_screenshot_shell_dbus_and_xdg_portal_fallbacks(
+    tmp_path: Path, monkeypatch
+):
+    """`GnomeScreenshot` falls back from `Shell.Screenshot` (`AccessDenied`) to XDG Portal."""
+    import asyncio as _asyncio
+
+    import dbus_fast.aio as dbus_aio
+    from dbus_fast import Message, Variant
+
+    from vesper.backends.gnome import shot as shot_mod
+
+    monkeypatch.setattr(shot_mod.shutil, "which", lambda _n: None)
+
+    portal_src = tmp_path / "portal_tmp.png"
+    portal_src.write_bytes(b"PORTAL_PNG_BYTES")
+
+    class _PortalFallbackBus:
+        def __init__(self) -> None:
+            self.unique_name = ":1.42"
+            self._handlers = []
+
+        async def connect(self):
+            return self
+
+        def add_message_handler(self, fn) -> None:
+            self._handlers.append(fn)
+
+        async def call(self, msg):
+            if msg.interface == "org.gnome.Shell.Screenshot":
+                return _FakeReply(
+                    message_type=MessageType.ERROR,
+                    error_name="org.freedesktop.DBus.Error.AccessDenied",
+                    body=["Screenshot is not allowed"],
+                )
+            if msg.member == "AddMatch":
+                return _FakeReply(body=[])
+            if msg.interface == "org.freedesktop.portal.Screenshot":
+                opts = msg.body[1]
+                tok = opts["handle_token"].value
+                req_path = f"/org/freedesktop/portal/desktop/request/1_42/{tok}"
+                sig = Message(
+                    path=req_path,
+                    interface="org.freedesktop.portal.Request",
+                    member="Response",
+                    signature="ua{sv}",
+                    body=[0, {"uri": Variant("s", portal_src.as_uri())}],
+                    serial=1,
+                )
+                sig.message_type = MessageType.SIGNAL
+                _asyncio.get_running_loop().call_soon(
+                    lambda: [h(sig) for h in self._handlers]
+                )
+                return _FakeReply(body=[req_path])
+            return _FakeReply(body=[])
+
+        def disconnect(self) -> None:
+            pass
+
+    monkeypatch.setattr(dbus_aio, "MessageBus", _PortalFallbackBus)
+    dest = tmp_path / "shots" / "captured.png"
+    shot = GnomeScreenshot()
+    out = await shot.take("full", dest)
+    assert out == dest
+    assert dest.read_bytes() == b"PORTAL_PNG_BYTES"
+    assert not portal_src.exists()
+
+
+async def test_clipboard_empty_wayland_xclip_fallback_and_wl_copy_error_surfacing(
+    monkeypatch,
+):
+    """Empty Wayland clipboard returns `""`; `wl-copy` failure surfaces when X11 tools absent."""
+    from vesper.backends.gnome import clip as clip_mod
+
+    # 1. Fake runner: wl-paste rc=1 "Nothing is copied" -> ""
+    async def empty_wl_runner(*argv: str, **_kw) -> tuple[int, str, str]:
+        if argv[0] == "wl-paste":
+            return 1, "", "Nothing is copied\n"
+        return 0, "", ""
+
+    c_empty = GnomeClipboard(runner=empty_wl_runner)
+    assert await c_empty.read() == ""
+
+    # 2. Live runner path with only wl-paste/wl-copy installed: empty -> "", wl-copy rc=2 -> error
+    monkeypatch.setattr(clip_mod, "run_cmd", empty_wl_runner)
+    monkeypatch.setattr(
+        clip_mod.shutil,
+        "which",
+        lambda name: f"/usr/bin/{name}" if name in ("wl-paste", "wl-copy") else None,
+    )
+    c_live_wl = GnomeClipboard(runner=empty_wl_runner)
+    assert await c_live_wl.read() == ""
+
+    async def failing_daemon(*_argv: str, **_kw) -> int:
+        return 2
+
+    monkeypatch.setattr(clip_mod, "_write_daemon_stdin", failing_daemon)
+    with pytest.raises(RuntimeError, match=r"wl-copy failed \(rc=2\)"):
+        await c_live_wl.copy_text("boom")
+
+    # 3. X11 xclip fallback when wl-clipboard is not installed
+    xclip_calls: list[list[str]] = []
+
+    async def xclip_runner(*argv: str, **_kw) -> tuple[int, str, str]:
+        xclip_calls.append(list(argv))
+        return 0, "from-x11-clip", ""
+
+    monkeypatch.setattr(clip_mod, "run_cmd", xclip_runner)
+    monkeypatch.setattr(
+        clip_mod.shutil,
+        "which",
+        lambda name: "/usr/bin/xclip" if name == "xclip" else None,
+    )
+
+    async def ok_daemon(*argv: str, **_kw) -> int:
+        xclip_calls.append(list(argv))
+        return 0
+
+    monkeypatch.setattr(clip_mod, "_write_daemon_stdin", ok_daemon)
+    c_x11 = GnomeClipboard(runner=xclip_runner)
+    assert await c_x11.read() == "from-x11-clip"
+    await c_x11.copy_text("x11-write")
+    assert ["xclip", "-selection", "clipboard", "-o"] in xclip_calls
+    assert ["xclip", "-selection", "clipboard", "-i"] in xclip_calls
+
+
+async def test_gnome_window_manager_mutter_workarea_and_review_edge_cases():
+    """Verify Mutter DisplayConfig tiling, active() type filter, partial set_state, and ws bounds."""
+    from dbus_fast import Variant
+
+    windows_data = [
+        {
+            "id": 300,
+            "title": "Top Bar",
+            "wm_class": "gnome-shell",
+            "focus": True,
+            "workspace": 0,
+            "window_type": 2,  # DOCK/panel: must be ignored by active()!
+        },
+        {
+            "id": 101,
+            "title": "Editor",
+            "wm_class": "org.gnome.TextEditor",
+            "focus": False,
+            "minimized": False,
+            "maximized": 0,
+            "fullscreen": False,
+            "workspace": 0,
+            "window_type": 0,
+            "x": 80,
+            "y": 80,
+            "width": 900,
+            "height": 700,
+            # Standard Window Calls Details: NO "area" or "workarea" field!
+        },
+    ]
+
+    eval_scripts: list[str] = []
+
+    def handler(msg) -> _FakeReply:
+        if msg.interface == "org.gnome.Shell.Extensions.Windows":
+            if msg.member == "List":
+                return _FakeReply(body=[json.dumps(windows_data)])
+            if msg.member == "Details":
+                wid = msg.body[0]
+                for w in windows_data:
+                    if w["id"] == wid:
+                        return _FakeReply(body=[json.dumps(w)])
+                return _FakeReply(
+                    message_type=MessageType.ERROR, body=["Window not found"]
+                )
+            if msg.member in ("Maximize", "Unmaximize", "Activate", "MoveResize"):
+                return _FakeReply(body=[])
+            if msg.member == "Minimize":
+                # Simulate partial Window Calls support (Maximize ok, Minimize missing)
+                return _FakeReply(
+                    message_type=MessageType.ERROR,
+                    error_name="org.freedesktop.DBus.Error.UnknownMethod",
+                    body=["No such method Minimize"],
+                )
+        if (
+            msg.interface == "org.gnome.Mutter.DisplayConfig"
+            and msg.member == "GetCurrentState"
+        ):
+            # Simulate a 16:10 1920x1200 primary laptop display (eDP-1) at scale 1.0
+            monitors = [
+                [
+                    ["eDP-1", "BOE", "0x01", "001"],
+                    [
+                        [
+                            "1920x1200@60",
+                            1920,
+                            1200,
+                            60.0,
+                            1.0,
+                            [1.0, 2.0],
+                            {"is-current": Variant("b", True)},
+                        ]
+                    ],
+                    {},
+                ]
+            ]
+            logical_monitors = [
+                [0, 0, 1.0, 0, True, [["eDP-1", "BOE", "0x01", "001"]], {}]
+            ]
+            return _FakeReply(body=[1, monitors, logical_monitors, {}])
+        if msg.member == "Eval":
+            script = msg.body[0]
+            eval_scripts.append(script)
+            if (
+                "get_work_area_current_monitor" in script
+                or "get_n_workspaces" in script
+            ):
+                # Stock Wayland: Eval disabled -> returns (False, "")
+                return _FakeReply(body=[False, ""])
+            return _FakeReply(body=[True, json.dumps({"ok": True})])
+        return _FakeReply(
+            message_type=MessageType.ERROR,
+            error_name="org.freedesktop.DBus.Error.UnknownMethod",
+            body=["unknown"],
+        )
+
+    bus = _FakeDbus(handler)
+    wm = GnomeWindowManager(bus=bus)  # type: ignore[arg-type]
+
+    # 1. active() skips focused window_type != 0 panel
+    assert await wm.active() is None
+
+    # 2. tile() without Details["area"] or Eval uses Mutter DisplayConfig 1920x1200 - 32px top bar!
+    await wm.tile("101", "left")
+    move_calls = [c[3] for c in bus.calls if c[2] == "MoveResize"]
+    assert move_calls == [[101, 0, 32, 960, 1168]]
+
+    # 3. set_state(maximized=True, minimized=True): Maximize handled via WC, Minimize falls back to Eval!
+    eval_scripts.clear()
+    await wm.set_state("101", maximized=True, minimized=True)
+    assert len(eval_scripts) == 1
+    assert "let minVal = true;" in eval_scripts[0]
+    assert "let maxVal = null;" in eval_scripts[0]
+
+    # 4. move_to_desktop() on Window Calls path validates upper workspace bound (max_used=0 -> 2 workspaces)
+    with pytest.raises(ValueError, match="only 2 available"):
+        await wm.move_to_desktop("101", 5)
+
+
+def test_no_kde_imports_in_gnome_package():
+    """Ensure `vesper.backends.gnome` never imports from `vesper.backends.kde`."""
+    import ast
+
+    gnome_dir = (
+        Path(__file__).resolve().parents[1] / "src" / "vesper" / "backends" / "gnome"
+    )
+    for py_file in sorted(gnome_dir.glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    assert "kde" not in alias.name.split("."), (
+                        f"{py_file.name} imports {alias.name}"
+                    )
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                assert "kde" not in mod.split("."), f"{py_file.name} imports from {mod}"
 
 
 async def test_gnome_backend_end_to_end_with_langchain_agent(

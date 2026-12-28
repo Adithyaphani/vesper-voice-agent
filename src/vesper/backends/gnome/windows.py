@@ -46,13 +46,14 @@ import asyncio
 import contextlib
 import json
 import logging
+import shutil
 from typing import Any
 
 from dbus_fast import Message, MessageType
 from dbus_fast.aio import MessageBus
 
-from ..base import Geometry, Win, WindowNotFoundError
-from ..kde.windows import normalize_tile_side
+from ...handlers.proc import run_cmd
+from ..base import Geometry, Win, WindowNotFoundError, normalize_tile_side
 
 log = logging.getLogger(__name__)
 
@@ -63,7 +64,12 @@ _SHELL_IFACE = "org.gnome.Shell"
 _WC_PATH = "/org/gnome/Shell/Extensions/Windows"
 _WC_IFACE = "org.gnome.Shell.Extensions.Windows"
 
-_DEFAULT_WORKAREA = Geometry(0, 0, 1920, 1080)
+_MUTTER_DISPLAY_DEST = "org.gnome.Mutter.DisplayConfig"
+_MUTTER_DISPLAY_PATH = "/org/gnome/Mutter/DisplayConfig"
+_MUTTER_DISPLAY_IFACE = "org.gnome.Mutter.DisplayConfig"
+
+# Standard GNOME Shell top-bar height in logical pixels on the primary monitor.
+_GNOME_TOP_BAR_PX = 32
 
 
 def _tile_geometry_for_area(area: Geometry, side: str) -> Geometry:
@@ -84,6 +90,56 @@ def _tile_geometry_for_area(area: Geometry, side: str) -> Geometry:
         "bottom-right": Geometry(area.x + half_w, area.y + half_h, rem_w, rem_h),
     }
     return mapping[norm]
+
+
+def _parse_mutter_logical_workareas(
+    monitors: list[Any], logical_monitors: list[Any]
+) -> list[tuple[Geometry, bool]]:
+    """Parse `(workarea_geometry, is_primary)` from `Mutter.DisplayConfig.GetCurrentState`."""
+    cur_modes: dict[str, tuple[int, int]] = {}
+    for mon in monitors:
+        if not isinstance(mon, (list, tuple)) or len(mon) < 2:
+            continue
+        conn_info, modes = mon[0], mon[1]
+        if not conn_info:
+            continue
+        connector = str(conn_info[0])
+        for mode in modes or []:
+            if not isinstance(mode, (list, tuple)) or len(mode) < 7:
+                continue
+            mw, mh, mprops = int(mode[1]), int(mode[2]), mode[6]
+            if isinstance(mprops, dict):
+                is_cur = mprops.get("is-current")
+                if is_cur is not None and bool(getattr(is_cur, "value", is_cur)):
+                    cur_modes[connector] = (mw, mh)
+                    break
+
+    areas: list[tuple[Geometry, bool]] = []
+    for lm in logical_monitors:
+        if not isinstance(lm, (list, tuple)) or len(lm) < 6:
+            continue
+        lx, ly = int(lm[0]), int(lm[1])
+        scale = float(lm[2]) if float(lm[2]) > 0 else 1.0
+        transform = int(lm[3])
+        primary = bool(lm[4])
+        lm_mons = lm[5] or []
+        if not lm_mons or not lm_mons[0]:
+            continue
+        connector = str(lm_mons[0][0])
+        mw, mh = cur_modes.get(connector, (0, 0))
+        if mw <= 0 or mh <= 0:
+            continue
+        # Odd Mutter transforms (90° / 270°, normal or flipped) swap width and height.
+        if transform % 2 == 1:
+            mw, mh = mh, mw
+        lw = max(1, round(mw / scale))
+        lh = max(1, round(mh / scale))
+        if primary and lh > _GNOME_TOP_BAR_PX:
+            geom = Geometry(lx, ly + _GNOME_TOP_BAR_PX, lw, lh - _GNOME_TOP_BAR_PX)
+        else:
+            geom = Geometry(lx, ly, lw, lh)
+        areas.append((geom, primary))
+    return areas
 
 
 def _win_from_gnome_dict(d: dict[str, Any]) -> Win:
@@ -147,7 +203,9 @@ class GnomeWindowManager:
         async with self._lock:
             if self._bus is not None and getattr(self._bus, "connected", True):
                 return self._bus
-            self._bus = await MessageBus().connect()
+            self._bus = await asyncio.wait_for(
+                MessageBus().connect(), timeout=self._timeout_s
+            )
             self._owns_bus = True
             return self._bus
 
@@ -243,6 +301,146 @@ class GnomeWindowManager:
         raw = str(reply.body[0]) if reply.body else "{}"
         return json.loads(raw)
 
+    async def _mutter_monitor_workarea(
+        self, details: dict[str, Any]
+    ) -> Geometry | None:
+        """Query `org.gnome.Mutter.DisplayConfig.GetCurrentState` for the window's monitor workarea."""
+        try:
+            bus = await self._ensure_connected()
+            reply = await asyncio.wait_for(
+                bus.call(
+                    Message(
+                        destination=_MUTTER_DISPLAY_DEST,
+                        path=_MUTTER_DISPLAY_PATH,
+                        interface=_MUTTER_DISPLAY_IFACE,
+                        member="GetCurrentState",
+                    )
+                ),
+                timeout=self._timeout_s,
+            )
+        except Exception as exc:  # noqa: BLE001
+            log.debug("Mutter.DisplayConfig.GetCurrentState failed: %r", exc)
+            return None
+        if (
+            reply.message_type == MessageType.ERROR
+            or not reply.body
+            or len(reply.body) < 3
+        ):
+            return None
+        areas = _parse_mutter_logical_workareas(reply.body[1], reply.body[2])
+        if not areas:
+            return None
+
+        if all(k in details for k in ("x", "y", "width", "height")):
+            cx = int(details["x"]) + max(0, int(details["width"])) // 2
+            cy = int(details["y"]) + max(0, int(details["height"])) // 2
+            for geom, is_primary in areas:
+                top_y = geom.y - (_GNOME_TOP_BAR_PX if is_primary else 0)
+                full_h = geom.height + (_GNOME_TOP_BAR_PX if is_primary else 0)
+                if geom.x <= cx < geom.x + geom.width and top_y <= cy < top_y + full_h:
+                    return geom
+
+        for geom, is_primary in areas:
+            if is_primary:
+                return geom
+        return areas[0][0]
+
+    async def _resolve_tile_area(self, wid: int, details: dict[str, Any]) -> Geometry:
+        """Resolve monitor workarea `Geometry` for `wid` without any hardcoded screen size."""
+        area_raw = details.get("area") or details.get("workarea")
+        if isinstance(area_raw, dict):
+            w = int(area_raw.get("width", 0))
+            h = int(area_raw.get("height", 0))
+            if w > 0 and h > 0:
+                return Geometry(
+                    x=int(area_raw.get("x", 0)),
+                    y=int(area_raw.get("y", 0)),
+                    width=w,
+                    height=h,
+                )
+
+        body = f"""
+        let target = null;
+        for (let actor of global.get_window_actors()) {{
+            let w = actor.get_meta_window();
+            if (w && w.get_id() === {wid}) {{ target = w; break; }}
+        }}
+        if (!target) return JSON.stringify({{ok: false, error: "NOT_FOUND"}});
+        let area = target.get_work_area_current_monitor();
+        return JSON.stringify({{
+            ok: true,
+            x: Math.round(area.x),
+            y: Math.round(area.y),
+            width: Math.round(area.width),
+            height: Math.round(area.height),
+        }});
+        """
+        with contextlib.suppress(RuntimeError, TimeoutError):
+            data = await self._eval_js(body)
+            return Geometry(
+                x=int(data["x"]),
+                y=int(data["y"]),
+                width=int(data["width"]),
+                height=int(data["height"]),
+            )
+
+        mutter_area = await self._mutter_monitor_workarea(details)
+        if mutter_area is not None:
+            return mutter_area
+
+        raise RuntimeError(
+            "Could not determine monitor workarea for tiling on GNOME Shell."
+        )
+
+    async def _wc_workspace_count(
+        self, items: list[dict[str, Any]], details: dict[str, Any]
+    ) -> int:
+        """Determine total available GNOME workspace count when using Window Calls."""
+        raw_n = details.get("n_workspaces")
+        if raw_n is not None and int(raw_n) >= 1:
+            return int(raw_n)
+
+        with contextlib.suppress(Exception):
+            data = await self._eval_js(
+                "return JSON.stringify({ok: true, count: global.workspace_manager.get_n_workspaces()});"
+            )
+            if int(data.get("count", 0)) >= 1:
+                return int(data["count"])
+
+        max_used_idx = max(
+            (
+                int(w.get("workspace", 0))
+                for w in items
+                if int(w.get("workspace", 0)) >= 0
+            ),
+            default=0,
+        )
+        # Dynamic workspaces always maintain 1 trailing empty workspace beyond max_used_idx.
+        dynamic_count = max(2, max_used_idx + 2)
+
+        if self._owns_bus and shutil.which("gsettings"):
+            with contextlib.suppress(Exception):
+                rc_dyn, out_dyn, _ = await run_cmd(
+                    "gsettings",
+                    "get",
+                    "org.gnome.mutter",
+                    "dynamic-workspaces",
+                    timeout=1.0,
+                )
+                if rc_dyn == 0 and out_dyn.strip().lower() == "false":
+                    rc_num, out_num, _ = await run_cmd(
+                        "gsettings",
+                        "get",
+                        "org.gnome.desktop.wm.preferences",
+                        "num-workspaces",
+                        timeout=1.0,
+                    )
+                    if rc_num == 0:
+                        tok = out_num.strip().split()[-1]
+                        if tok.isdigit() and int(tok) >= 1:
+                            return max(int(tok), max_used_idx + 1)
+        return dynamic_count
+
     async def list(self) -> list[Win]:
         """List all normal open Mutter windows (excluding panels, desktop, and `skip_taskbar` actors)."""
         reply = await self._call_wc("List")
@@ -280,19 +478,23 @@ class GnomeWindowManager:
         return [_win_from_gnome_dict(item) for item in data.get("windows", [])]
 
     async def active(self) -> Win | None:
-        """Return the currently focused GNOME window, or `None`."""
+        """Return the currently focused normal GNOME window, or `None`."""
         reply = await self._call_wc("List")
         if reply is not None:
             raw = str(reply.body[0]) if reply.body else "[]"
             items: list[dict[str, Any]] = json.loads(raw)
             for item in items:
+                if "window_type" in item and int(item["window_type"]) != 0:
+                    continue
                 if bool(item.get("focus", False)):
                     return _win_from_gnome_dict(item)
             return None
 
         body = """
         let w = global.display.get_focus_window();
-        if (!w) return JSON.stringify({ok: true, window: null});
+        if (!w || w.is_skip_taskbar() || w.get_window_type() !== 0) {
+            return JSON.stringify({ok: true, window: null});
+        }
         let ws = w.get_workspace();
         return JSON.stringify({
             ok: true,
@@ -374,29 +576,34 @@ class GnomeWindowManager:
         """
         wid = _parse_win_id(win_id)
 
-        # Window Calls exposes Maximize/Unmaximize and Minimize/Unminimize, but not Fullscreen.
-        if fullscreen is None:
-            handled = False
-            if maximized is not None:
-                res = await self._call_wc(
-                    "Maximize" if maximized else "Unmaximize", "u", [wid]
-                )
-                if res is not None:
-                    handled = True
-            if minimized is not None:
-                res = await self._call_wc(
-                    "Minimize" if minimized else "Unminimize", "u", [wid]
-                )
-                if res is not None:
-                    handled = True
-                    if not minimized:
-                        await self._call_wc("Activate", "u", [wid])
-            if handled or (maximized is None and minimized is None):
-                return
+        rem_min = minimized
+        rem_max = maximized
+        rem_fs = fullscreen
 
-        min_lit = "null" if minimized is None else ("true" if minimized else "false")
-        max_lit = "null" if maximized is None else ("true" if maximized else "false")
-        fs_lit = "null" if fullscreen is None else ("true" if fullscreen else "false")
+        # Window Calls exposes Maximize/Unmaximize and Minimize/Unminimize, but not Fullscreen.
+        # Clear each flag individually only when its Window Calls D-Bus method succeeds, so any
+        # unhandled flag still falls through to `_eval_js`.
+        if rem_max is not None:
+            res = await self._call_wc(
+                "Maximize" if rem_max else "Unmaximize", "u", [wid]
+            )
+            if res is not None:
+                rem_max = None
+        if rem_min is not None:
+            res = await self._call_wc(
+                "Minimize" if rem_min else "Unminimize", "u", [wid]
+            )
+            if res is not None:
+                if not rem_min:
+                    await self._call_wc("Activate", "u", [wid])
+                rem_min = None
+
+        if rem_min is None and rem_max is None and rem_fs is None:
+            return
+
+        min_lit = "null" if rem_min is None else ("true" if rem_min else "false")
+        max_lit = "null" if rem_max is None else ("true" if rem_max else "false")
+        fs_lit = "null" if rem_fs is None else ("true" if rem_fs else "false")
         body = f"""
         let target = null;
         for (let actor of global.get_window_actors()) {{
@@ -432,22 +639,14 @@ class GnomeWindowManager:
         Raises:
             ValueError: If `side` is not a supported tile side.
             WindowNotFoundError: If `win_id` no longer exists.
+            RuntimeError: If the monitor work area cannot be determined.
         """
         norm_side = normalize_tile_side(side)
         wid = _parse_win_id(win_id)
 
         details = await self._wc_details(wid)
         if details is not None:
-            area_raw = details.get("area") or details.get("workarea")
-            if isinstance(area_raw, dict):
-                area = Geometry(
-                    x=int(area_raw.get("x", 0)),
-                    y=int(area_raw.get("y", 0)),
-                    width=int(area_raw.get("width", _DEFAULT_WORKAREA.width)),
-                    height=int(area_raw.get("height", _DEFAULT_WORKAREA.height)),
-                )
-            else:
-                area = _DEFAULT_WORKAREA
+            area = await self._resolve_tile_area(wid, details)
             target = _tile_geometry_for_area(area, norm_side)
             await self._call_wc("Unmaximize", "u", [wid])
             await self._call_wc("Activate", "u", [wid])
@@ -565,9 +764,29 @@ class GnomeWindowManager:
         wid = _parse_win_id(win_id)
         idx = int(desktop) - 1
 
-        reply = await self._call_wc("MoveToWorkspace", "uu", [wid, idx])
-        if reply is not None:
-            return
+        list_reply = await self._call_wc("List")
+        if list_reply is not None:
+            details = await self._wc_details(wid)
+            assert details is not None
+            items: list[dict[str, Any]] = json.loads(
+                str(list_reply.body[0]) if list_reply.body else "[]"
+            )
+            ws_count = await self._wc_workspace_count(items, details)
+            if idx >= ws_count:
+                raise ValueError(
+                    f"Desktop {desktop} does not exist (only {ws_count} available)"
+                )
+            try:
+                reply = await self._call_wc("MoveToWorkspace", "uu", [wid, idx])
+            except RuntimeError as exc:
+                low = str(exc).lower()
+                if "workspace" in low or "null" in low or "range" in low:
+                    raise ValueError(
+                        f"Desktop {desktop} does not exist (only {ws_count} available)"
+                    ) from exc
+                raise
+            if reply is not None:
+                return
 
         body = f"""
         let target = null;

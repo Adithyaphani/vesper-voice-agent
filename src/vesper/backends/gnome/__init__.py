@@ -12,8 +12,9 @@ Boundaries:
 
 Feature flags:
     - Selected when `detect_desktop()` resolves `"gnome"`. `brightness` is
-      populated only when `/sys/class/backlight` is non-empty (or
-      `has_backlight=True`).
+      populated when `/sys/class/backlight` is non-empty, when GNOME Settings
+      Daemon exposes a valid screen brightness over D-Bus, or when
+      `has_backlight=True`.
 
 Concurrency:
     - Factory is synchronous; all constructed adapters are async and run on
@@ -36,13 +37,16 @@ References:
 """
 
 import shutil
-from pathlib import Path
 
 from ...handlers.proc import Runner, run_cmd
 from ..base import Backends, WindowManager
 from .apps import XdgAppLauncher
 from .audio import WpctlAudio
-from .brightness import GnomeBrightness, has_system_backlight
+from .brightness import (
+    GnomeBrightness,
+    has_gsd_brightness,
+    has_system_backlight,
+)
 from .clip import GnomeClipboard
 from .media import MprisMedia
 from .net import NmBluezNetwork
@@ -63,7 +67,8 @@ def build_gnome_backends(
     Args:
         runner: Async subprocess runner injected into CLI-backed adapters.
         has_backlight: Explicit override for internal backlight availability;
-            probes `/sys/class/backlight` when `None`.
+            probes `/sys/class/backlight` (and GNOME Power D-Bus when
+            `check_bins` is enabled) when `None`.
         windows: Optional pre-built `WindowManager` (e.g. `FakeWindowManager`
             in unit tests).
         check_bins: Whether to check `PATH` for required CLI binaries;
@@ -72,10 +77,12 @@ def build_gnome_backends(
     Returns:
         Populated `Backends` bundle for `desktop="gnome"`.
     """
-    backlight_ok = (
-        has_backlight if has_backlight is not None else has_system_backlight()
-    )
     probe = (runner is run_cmd) if check_bins is None else check_bins
+    backlight_ok = (
+        has_backlight
+        if has_backlight is not None
+        else (has_system_backlight() or (probe and has_gsd_brightness()))
+    )
 
     def _has_any(*bins: str) -> bool:
         return (not probe) or any(shutil.which(b) is not None for b in bins)
@@ -108,7 +115,6 @@ __all__ = [
     "GnomeWindowManager",
     "MprisMedia",
     "NmBluezNetwork",
-    "Path",
     "WpctlAudio",
     "XdgAppLauncher",
     "build_gnome_backends",

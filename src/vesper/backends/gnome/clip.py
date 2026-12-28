@@ -42,6 +42,20 @@ import signal
 
 from ...handlers.proc import Runner, run_cmd
 
+_EMPTY_CLIP_MARKERS = (
+    "nothing is copied",
+    "clipboard is empty",
+    "no selection",
+    "target string not available",
+    "cannot convert",
+)
+
+
+def _is_empty_clipboard_error(err: str) -> bool:
+    """Return `True` when a clipboard CLI helper stderr message indicates an unset selection."""
+    low = err.lower()
+    return any(marker in low for marker in _EMPTY_CLIP_MARKERS)
+
 
 async def _write_daemon_stdin(
     *argv: str,
@@ -78,12 +92,13 @@ class GnomeClipboard:
         self.runner = runner
 
     async def read(self) -> str:
-        """Read current plain-text clipboard contents (2.0 s timeout per helper).
+        """Read current plain-text clipboard contents (empty string when unset).
 
         Raises:
             RuntimeError: If no clipboard CLI tool is installed or reading fails.
             TimeoutError: If an injected test `runner` times out.
         """
+        wl_err: str | None = None
         if self.runner is not run_cmd or shutil.which("wl-paste"):
             try:
                 rc, out, err = await self.runner(
@@ -91,17 +106,23 @@ class GnomeClipboard:
                 )
                 if rc == 0:
                     return out
+                if not out and _is_empty_clipboard_error(err):
+                    return ""
+                wl_err = err.strip() or f"wl-paste failed (rc={rc})"
                 if self.runner is not run_cmd:
-                    raise RuntimeError(err.strip() or f"wl-paste failed (rc={rc})")
+                    raise RuntimeError(wl_err)
             except TimeoutError:
                 if self.runner is not run_cmd:
                     raise
+                wl_err = "wl-paste timed out"
         if shutil.which("xclip"):
             rc, out, err = await self.runner(
                 "xclip", "-selection", "clipboard", "-o", timeout=2.0
             )
             if rc == 0:
                 return out
+            if not out and _is_empty_clipboard_error(err):
+                return ""
             raise RuntimeError(err.strip() or f"xclip failed (rc={rc})")
         if shutil.which("xsel"):
             rc, out, err = await self.runner(
@@ -109,7 +130,11 @@ class GnomeClipboard:
             )
             if rc == 0:
                 return out
+            if not out and _is_empty_clipboard_error(err):
+                return ""
             raise RuntimeError(err.strip() or f"xsel failed (rc={rc})")
+        if wl_err is not None:
+            raise RuntimeError(wl_err)
         raise RuntimeError(
             "No clipboard tool available (install wl-clipboard, xclip, or xsel)."
         )
@@ -127,13 +152,17 @@ class GnomeClipboard:
                 return
             raise RuntimeError(err.strip() or f"wl-copy failed (rc={rc})")
 
+        wl_err: str | None = None
         if shutil.which("wl-copy"):
             try:
                 rc = await _write_daemon_stdin("wl-copy", data=encoded, timeout=2.0)
                 if rc == 0:
                     return
+                wl_err = f"wl-copy failed (rc={rc})"
             except TimeoutError:
-                pass
+                wl_err = "wl-copy timed out"
+            except OSError as exc:
+                wl_err = f"wl-copy failed: {exc}"
         if shutil.which("xclip"):
             rc = await _write_daemon_stdin(
                 "xclip", "-selection", "clipboard", "-i", data=encoded, timeout=2.0
@@ -148,6 +177,8 @@ class GnomeClipboard:
             if rc == 0:
                 return
             raise RuntimeError(err.strip() or f"xsel failed (rc={rc})")
+        if wl_err is not None:
+            raise RuntimeError(wl_err)
         raise RuntimeError(
             "No clipboard tool available (install wl-clipboard, xclip, or xsel)."
         )

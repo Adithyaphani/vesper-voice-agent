@@ -51,8 +51,14 @@ from typing import Any
 from pydantic import BaseModel, Field
 from rapidfuzz import fuzz
 
-from ..backends.base import Backends, Geometry, Win, WindowManager, WindowNotFoundError
-from ..backends.kde.windows import normalize_tile_side
+from ..backends.base import (
+    Backends,
+    Geometry,
+    Win,
+    WindowManager,
+    WindowNotFoundError,
+    normalize_tile_side,
+)
 from ..router.slots import (
     Ambiguous,
     Resolved,

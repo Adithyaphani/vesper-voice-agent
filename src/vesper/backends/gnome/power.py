@@ -11,8 +11,8 @@ Feature flags:
     - Active on GNOME when `features.system_handlers` is enabled.
 
 Concurrency:
-    - Async subprocess (`loginctl`) and `dbus_fast` session-bus calls on the
-      daemon's `asyncio` event loop.
+    - Async subprocess (`loginctl`) and timeout-bounded `dbus_fast`
+      session-bus calls on the daemon's `asyncio` event loop.
 
 Invariants:
     - Prefers `loginctl lock-session` and falls back to
@@ -20,8 +20,9 @@ Invariants:
       returns non-zero.
 
 Failure modes:
-    - Raises `RuntimeError` if both `loginctl` and `org.gnome.ScreenSaver`
-      fail.
+    - Session D-Bus connection or call errors and timeouts are caught and
+      logged at `DEBUG`; raises `RuntimeError` if both `loginctl` and
+      `org.gnome.ScreenSaver` fail.
 
 Side effects:
     - Locks the active GNOME desktop session.
@@ -30,7 +31,13 @@ References:
     - Phase 2 Guide v2.0.6 (§5.3).
 """
 
+import asyncio
+import contextlib
+import logging
+
 from ...handlers.proc import Runner, run_cmd
+
+log = logging.getLogger(__name__)
 
 _SCREENSAVER_DEST = "org.gnome.ScreenSaver"
 _SCREENSAVER_PATH = "/org/gnome/ScreenSaver"
@@ -40,28 +47,40 @@ _SCREENSAVER_IFACE = "org.gnome.ScreenSaver"
 class GnomePower:
     """`PowerControl` implementation calling `loginctl lock-session` or GNOME ScreenSaver D-Bus."""
 
-    def __init__(self, runner: Runner = run_cmd):
-        """Initialise the power adapter with an optional subprocess `runner`."""
+    def __init__(self, runner: Runner = run_cmd, *, timeout_s: float = 3.0):
+        """Initialise the power adapter with `runner` and D-Bus `timeout_s` (seconds)."""
         self.runner = runner
+        self._timeout_s = timeout_s
 
     async def _dbus_lock(self) -> bool:
-        """Invoke `org.gnome.ScreenSaver.Lock` on the session bus."""
+        """Invoke `org.gnome.ScreenSaver.Lock` on the session bus with a call timeout."""
         from dbus_fast import Message, MessageType
         from dbus_fast.aio import MessageBus
 
-        bus = await MessageBus().connect()
+        bus = None
         try:
-            res = await bus.call(
-                Message(
-                    destination=_SCREENSAVER_DEST,
-                    path=_SCREENSAVER_PATH,
-                    interface=_SCREENSAVER_IFACE,
-                    member="Lock",
-                )
+            bus = await asyncio.wait_for(
+                MessageBus().connect(), timeout=self._timeout_s
+            )
+            res = await asyncio.wait_for(
+                bus.call(
+                    Message(
+                        destination=_SCREENSAVER_DEST,
+                        path=_SCREENSAVER_PATH,
+                        interface=_SCREENSAVER_IFACE,
+                        member="Lock",
+                    )
+                ),
+                timeout=self._timeout_s,
             )
             return res.message_type != MessageType.ERROR
+        except Exception as exc:  # noqa: BLE001
+            log.debug("GNOME ScreenSaver D-Bus lock failed: %r", exc)
+            return False
         finally:
-            bus.disconnect()
+            if bus is not None:
+                with contextlib.suppress(Exception):
+                    bus.disconnect()
 
     async def lock_screen(self) -> None:
         """Lock the active desktop session via `loginctl lock-session` or GNOME ScreenSaver D-Bus.
